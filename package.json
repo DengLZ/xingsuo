@@ -1,0 +1,41 @@
+{
+  "name": "morph-ai-product-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "形所 MORPH — 从需求澄清、方案确认到生成、自检与持续迭代的 AI 应用工坊",
+  "scripts": {
+    "dev": "next dev -p ${PORT:-3000}",
+    "build": "next build",
+    "start": "next start -p ${PORT:-3000}",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:engines": "tsx tests/engine-interactions.ts",
+    "test:provider": "node tests/run-provider-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/manrope": "5.3.2",
+    "@fontsource/instrument-serif": "5.3.1",
+    "cheerio": "1.2.0",
+    "clsx": "2.1.1",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}
