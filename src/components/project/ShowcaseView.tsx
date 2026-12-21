@@ -85,6 +85,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
   const [editSaving, setEditSaving] = useState(false);
   const [editTargetLabel, setEditTargetLabel] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">(state.appDataUpdatedAt ? "saved" : "idle");
+  const [runtimeReady, setRuntimeReady] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(state.appDataUpdatedAt ?? null);
   const saveTimerRef = useRef<number | null>(null);
   const latestStateRef = useRef<Record<string, string> | null>(null);
@@ -178,6 +179,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
     pendingSaveRef.current = false;
     setEditTargetLabel(null);
     setEditSaving(false);
+    setRuntimeReady(false);
     setSaveStatus("idle");
     setSavedAt(state.appDataUpdatedAt ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -236,6 +238,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
       const type = String(d.type || "");
       if (type === "ready") {
         ignoreEditsRef.current = false;
+        setRuntimeReady(true);
         requestInit();
         return;
       }
@@ -570,7 +573,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
         <div className="pw-head-main">
           <div className="ui-kicker"><span className="ui-kicker-dot" /> 04 / 交付与预览 · SHOWCASE</div>
           <h1>做出来了，<em className="font-display italic">用起来看看。</em></h1>
-          <p>这是一个真实可操作的应用，数据会自动保存。哪里不满意，直接在预览里点选元素写批注，或切换到「编辑文字」当场修改；每条意见都会进入下一轮版本迭代。</p>
+          <p>交付不是终点：在预览里点选元素写批注、切换「编辑文字」直接改，或手动新增开发需求；在右侧勾选意见后点「开始开发迭代」，AI 会修改代码并交付下一版，旧版本永久保留。</p>
         </div>
         <div className="pw-head-side hidden xl:flex">
           <div className="pw-head-stat"><span>当前版本</span><strong>v{currentRevision.version}</strong></div>
@@ -604,7 +607,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
             </div>
             <div className="toolbar-spacer" />
             <div className={`save-status ${isHistorical ? "saved" : saveStatus}`} title={isHistorical ? "历史版本为只读预览，不会写入项目数据" : "生成应用的数据会实时同步到项目空间"}>
-              {isHistorical ? <><History size={14} /> 历史版本 · 只读预览</> : saveStatus === "saving" ? <><CloudUpload size={14} className="animate-pulse" /> 数据同步中…</> : saveStatus === "error" ? <><CloudOff size={14} /> 同步失败</> : saveStatus === "saved" ? <><CloudCheck size={14} /> 数据已保存{savedAt ? ` ${formatTime(savedAt).slice(0, 5)}` : ""}</> : <><CloudCheck size={14} /> 等待应用初始化…</>}
+              {isHistorical ? <><History size={14} /> 历史版本 · 只读预览</> : saveStatus === "saving" ? <><CloudUpload size={14} className="animate-pulse" /> 数据同步中…</> : saveStatus === "error" ? <><CloudOff size={14} /> 同步失败</> : saveStatus === "saved" ? <><CloudCheck size={14} /> 数据已保存{savedAt ? ` ${formatTime(savedAt).slice(0, 5)}` : ""}</> : runtimeReady ? <><CloudCheck size={14} /> 应用已就绪 · 变更自动保存</> : <><CloudCheck size={14} /> 正在连接应用…</>}
             </div>
             <button type="button" className="preview-tool" onClick={reloadPreview} title="重新加载预览（会放弃未保存的直接编辑）" aria-label="重新加载预览"><RefreshCw size={15} /></button>
             <a className="preview-tool" href={`/api/revisions/${viewRevision.id}/download`} title="下载完整 HTML 应用（含当前数据快照）" aria-label="下载 HTML" download><Download size={15} /></a>
@@ -730,9 +733,9 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                 {openItems.length === 0 && !composerOpen ? (
                   <div className="side-empty">
                     <div className="side-empty-icon"><MessageSquarePlus size={24} /></div>
-                    <h3>还没有修改意见</h3>
-                    <p>{isHistorical ? "历史版本只读；回到当前版本后即可批注或直接编辑。" : "点击上方「批注」后在预览里点选元素，写下哪里不满意；或切换到「编辑文字」直接改标题、按钮等文案。也可以手动添加新功能或缺陷。"}</p>
-                    {!isHistorical && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => { setDraftTarget(null); setDraftType("feature"); setDraftSeverity("medium"); setDraftText(""); setComposerOpen(true); }}><Plus size={14} /> 手动新增工作项</button>}
+                    <h3>下一步：继续开发，交付 v{nextVersion}</h3>
+                    <p>{isHistorical ? "历史版本只读；回到当前版本后即可批注或直接编辑。" : "① 点上方「批注」在预览里点选要改的元素，或「编辑文字」直接改文案；② 在右侧勾选意见；③ 点右下角「开始开发迭代」，AI 会修改代码并生成新版本。也可以直接写下一条新功能或缺陷。"}</p>
+                    {!isHistorical && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => { setDraftTarget(null); setDraftType("feature"); setDraftSeverity("medium"); setDraftText(""); setComposerOpen(true); }}><Plus size={14} /> 手动新增开发需求</button>}
                   </div>
                 ) : (
                   <div className="item-list">
@@ -797,9 +800,9 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                       <span className="font-code text-[10px] text-muted-2">NEXT → v{nextVersion}</span>
                     </div>
                     <button type="button" className="ui-btn ui-btn-accent w-full" onClick={() => void startIteration()} disabled={starting || busy || selectedOpenIds.length === 0 || pendingEdits.length > 0 || editSaving}>
-                      {starting ? <><LoaderCircle size={16} className="ui-spinner" /> 正在启动迭代构建…</> : <><Sparkles size={16} /> 开始迭代，生成 v{nextVersion} <ArrowRight size={15} /></>}
+                      {starting ? <><LoaderCircle size={16} className="ui-spinner" /> 正在启动迭代构建…</> : <><Sparkles size={16} /> 开始开发迭代，生成 v{nextVersion} <ArrowRight size={15} /></>}
                     </button>
-                    <div className="side-foot-note"><Zap size={11} /> 未选中的意见不会丢失，会继续留在待处理清单中</div>
+                    <div className="side-foot-note"><Zap size={11} /> {selectedOpenIds.length === 0 && pendingEdits.length === 0 && !starting && !busy ? "先批注、改文字或新增工作项；勾选后即可让 AI 修改代码并生成下一版" : "未选中的意见不会丢失，会继续留在待处理清单中"}</div>
                   </>
                 )}
               </div>
@@ -843,7 +846,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
           {sideTab === "code" && (
             <div className="side-body code-panel">
               <div className="code-head">
-                <div className="min-w-0"><div className="flex items-center gap-2"><FileCode2 size={15} className="text-[var(--accent-deep)]" /><strong className="text-[13px]">完整 HTML 源码</strong><span className="ui-pill ui-pill-neutral">v{viewRevision.version}</span></div><p className="text-[11px] text-muted mt-1.5 leading-relaxed">平台运行时只在预览时注入，不写入源码。下载的 HTML 可直接在浏览器打开，并用 localStorage 保存后续数据。</p></div>
+                <div className="min-w-0"><div className="flex items-center gap-2"><FileCode2 size={15} className="text-[var(--accent-deep)]" /><strong className="text-[13px]">完整 HTML 源码</strong><span className="ui-pill ui-pill-neutral">v{viewRevision.version}</span></div><p className="text-[11px] text-muted mt-1.5 leading-relaxed">这里是只读源码视图，可复制或下载 HTML；要继续改代码，请在「批注与修改」里提出需求并开始开发迭代，AI 会改动源码并生成新版本。平台运行时只在预览时注入，不写入源码。</p></div>
               </div>
               <div className="code-actions">
                 <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => void copySource()} disabled={!sourceHtml}><Copy size={13} /> 复制源码</button>
