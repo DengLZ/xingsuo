@@ -416,11 +416,19 @@ export function getFeatures(projectId: string): Feature[] {
 export function replaceFeatures(projectId: string, features: Feature[]): Feature[] {
   qRun("DELETE FROM features WHERE project_id = ?", [projectId]);
   const now = nowIso();
+  // Feature ids are a global primary key. Generated plans can legitimately contain
+  // the same logical feature set as another project (for example two "reading"
+  // projects), so never trust a supplied id to be free: keep it when available on
+  // this project, otherwise allocate a fresh one.
+  const taken = new Set(qAll<{ id: string }>("SELECT id FROM features").map((r) => r.id));
   features.forEach((f, index) => {
+    let id = f.id && !taken.has(f.id) ? f.id : newId("feat");
+    while (taken.has(id)) id = newId("feat");
+    taken.add(id);
     qRun(
       `INSERT INTO features (id, project_id, key, title, description, priority, acceptance, included, status, sort, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [f.id || newId("feat"), projectId, f.key ?? null, f.title, f.description, f.priority, JSON.stringify(f.acceptance ?? []), f.included ? 1 : 0, f.status ?? "planned", index, now, now],
+      [id, projectId, f.key ?? null, f.title, f.description, f.priority, JSON.stringify(f.acceptance ?? []), f.included ? 1 : 0, f.status ?? "planned", index, now, now],
     );
   });
   return getFeatures(projectId);

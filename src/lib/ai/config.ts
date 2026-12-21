@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getSetting, setSetting } from "../store";
 import type { ProviderId, SettingsInfo } from "../types";
+import { harnessHealth } from "./harness";
 
 export interface ResolvedAIConfig {
   provider: ProviderId;
@@ -13,6 +14,7 @@ export interface ResolvedAIConfig {
 
 export const PROVIDER_DEFAULTS: Record<ProviderId, { baseUrl: string; model: string; label: string }> = {
   demo: { baseUrl: "", model: "morph-demo-1", label: "Morph 演示引擎" },
+  harness: { baseUrl: "", model: "", label: "Harness AI（共享）" },
   openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini", label: "OpenAI 兼容接口" },
   anthropic: { baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-4-5", label: "Anthropic Messages" },
 };
@@ -60,7 +62,7 @@ export function decryptApiKey(stored: string | null): string {
 function envProvider(): { provider: ProviderId; apiKey: string; baseUrl: string; model: string } | null {
   const raw = (process.env.AI_PROVIDER || "").toLowerCase();
   const key = process.env.AI_API_KEY || "";
-  if (!raw || raw === "demo" || !key) return null;
+  if (!raw || raw === "demo" || raw === "harness" || !key) return null;
   const provider: ProviderId = raw === "anthropic" ? "anthropic" : "openai";
   const d = PROVIDER_DEFAULTS[provider];
   return { provider, apiKey: key, baseUrl: process.env.AI_BASE_URL || d.baseUrl, model: process.env.AI_MODEL || d.model };
@@ -71,6 +73,7 @@ export function resolveAIConfig(): ResolvedAIConfig {
   if (provider && provider in PROVIDER_DEFAULTS) {
     const d = PROVIDER_DEFAULTS[provider];
     if (provider === "demo") return { provider: "demo", ...PROVIDER_DEFAULTS.demo, apiKey: "" };
+    if (provider === "harness") return { provider: "harness", baseUrl: "", model: "", apiKey: "" };
     const env = envProvider();
     const envMatches = env && env.provider === provider ? env : null;
     return {
@@ -91,25 +94,47 @@ function maskKey(key: string): string {
   return `${key.slice(0, 3)}••••••${key.slice(-4)}`;
 }
 
-export function getSettingsInfo(): SettingsInfo {
+export async function getSettingsInfo(): Promise<SettingsInfo> {
   const cfg = resolveAIConfig();
   const stored = getSetting("ai_provider");
   const source: SettingsInfo["source"] = stored ? "database" : envProvider() ? "env" : "default";
-  const engineName = cfg.provider === "demo" ? "Morph 演示引擎" : `${PROVIDER_DEFAULTS[cfg.provider].label} · ${cfg.model}`;
+  let engineName = cfg.provider === "demo" ? "Morph 演示引擎" : `${PROVIDER_DEFAULTS[cfg.provider].label} · ${cfg.model}`;
+  let model = cfg.model;
+  let bridgeOnline: boolean | undefined;
+  let bridgeDetail: string | undefined;
+  if (cfg.provider === "harness") {
+    try {
+      const health = await harnessHealth(3500);
+      model = health.selection.model;
+      engineName = `Harness AI · ${health.selection.provider}/${model}`;
+      bridgeOnline = true;
+    } catch (err) {
+      bridgeOnline = false;
+      bridgeDetail = err instanceof Error ? err.message : "Harness AI 桥接不可用";
+      engineName = "Harness AI · 未连接";
+      model = "未连接";
+    }
+  }
   return {
     provider: cfg.provider,
     baseUrl: cfg.baseUrl,
-    model: cfg.model,
-    hasKey: cfg.provider === "demo" ? true : !!cfg.apiKey,
-    maskedKey: cfg.provider === "demo" ? "" : maskKey(cfg.apiKey),
+    model,
+    hasKey: cfg.provider === "demo" || cfg.provider === "harness" ? true : !!cfg.apiKey,
+    maskedKey: cfg.provider === "demo" || cfg.provider === "harness" ? "" : maskKey(cfg.apiKey),
     source,
     engineName,
+    ...(cfg.provider === "harness" ? { bridgeOnline, bridgeDetail } : {}),
   };
 }
 
-export function saveSettings(input: { provider?: string; baseUrl?: string; model?: string; apiKey?: string; clearKey?: boolean }): SettingsInfo {
+export async function saveSettings(input: { provider?: string; baseUrl?: string; model?: string; apiKey?: string; clearKey?: boolean }): Promise<SettingsInfo> {
   const provider = input.provider as ProviderId | undefined;
   if (provider && !(provider in PROVIDER_DEFAULTS)) throw new Error("不支持的 AI 引擎类型");
+  if (provider === "harness") {
+    // The shared provider stores no URL/key/model: it always follows Harness's current selection.
+    setSetting("ai_provider", "harness");
+    return getSettingsInfo();
+  }
   if (provider) setSetting("ai_provider", provider);
   if (input.baseUrl !== undefined) setSetting("ai_base_url", input.baseUrl.trim());
   if (input.model !== undefined) setSetting("ai_model", input.model.trim());

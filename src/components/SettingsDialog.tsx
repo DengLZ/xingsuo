@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BrainCircuit, Check, ExternalLink, Info, KeyRound, PlugZap, ShieldCheck, Sparkles, X } from "lucide-react";
+import { BrainCircuit, Check, ExternalLink, Info, KeyRound, PlugZap, Share2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { api } from "@/lib/client";
 import type { ProviderId, SettingsInfo } from "@/lib/types";
 import { useToast } from "./providers";
 
 interface Defaults {
   demo: { baseUrl: string; model: string; label: string };
+  harness: { baseUrl: string; model: string; label: string };
   openai: { baseUrl: string; model: string; label: string };
   anthropic: { baseUrl: string; model: string; label: string };
 }
 
 const PROVIDERS: Array<{ id: ProviderId; name: string; icon: typeof Sparkles; desc: string }> = [
   { id: "demo", name: "演示引擎", icon: Sparkles, desc: "内置规则化生成，离线可用，零配置体验完整流程" },
+  { id: "harness", name: "Harness AI", icon: Share2, desc: "共用本机 DeepSeek Harness 的账号与当前默认模型，无需另填 Key" },
   { id: "openai", name: "OpenAI 兼容", icon: PlugZap, desc: "DeepSeek、OpenAI、通义千问等兼容 /chat/completions 的模型" },
   { id: "anthropic", name: "Anthropic", icon: BrainCircuit, desc: "Claude Messages API，适合长文本与复杂前端生成" },
 ];
@@ -92,8 +94,15 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
       setDefaults(data.defaults);
       setApiKey("");
       onSaved?.(data.info);
-      toast(data.info.provider === "demo" ? "已切换到演示引擎" : `已保存并启用 ${data.info.model}`, "success");
-      setMessage({ ok: true, text: data.info.provider === "demo" ? "演示引擎已启用，可以关闭窗口继续使用。" : "设置已加密保存。建议点击下方「测试连接」确认服务可达。" });
+      toast(data.info.provider === "demo" ? "已切换到演示引擎" : data.info.provider === "harness" ? "已共用 Harness AI" : `已保存并启用 ${data.info.model}`, "success");
+      setMessage({
+        ok: true,
+        text: data.info.provider === "demo"
+          ? "演示引擎已启用，可以关闭窗口继续使用。"
+          : data.info.provider === "harness"
+            ? `Harness AI 已启用：共用 ${data.info.engineName.replace(/^Harness AI · /, "")}。无需 API Key，Harness 切换模型后这里会自动跟随。`
+            : "设置已加密保存。建议点击下方「测试连接」确认服务可达。",
+      });
     } catch (err) {
       setMessage({ ok: false, text: err instanceof Error ? err.message : "保存失败，请重试。" });
     } finally {
@@ -116,12 +125,12 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
 
   return (
     <div className="ui-overlay" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()} role="presentation">
-      <div className="ui-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="ui-modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="flex items-start justify-between gap-4 px-7 pt-7 pb-5">
           <div>
             <div className="ui-kicker mb-2"><span className="ui-kicker-dot" /> AI ENGINE</div>
             <h2 id="settings-title" className="text-[24px] font-extrabold tracking-[-0.03em]">选择驱动工坊的大脑</h2>
-            <p className="text-[13px] text-muted mt-1.5 leading-relaxed">默认使用内置演示引擎，零配置即可完整试玩。接入真实模型后，可进行开放式需求分析、任意应用生成与自然语言改版。</p>
+            <p className="text-[13px] text-muted mt-1.5 leading-relaxed">演示引擎零配置即可完整试玩；也可以共用本机 Harness 的账号与模型，或填入自己的 API Key 进行开放式生成与改版。</p>
           </div>
           <button type="button" className="ui-iconbtn" onClick={onClose} disabled={saving} aria-label="关闭设置"><X size={19} /></button>
         </div>
@@ -149,7 +158,28 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
                 })}
               </div>
 
-              {provider === "demo" ? (
+              {provider === "harness" ? (
+                <div className="mt-5 space-y-3">
+                  <div className="settings-note">
+                    <Share2 size={15} />
+                    <div>
+                      <strong className="text-ink font-semibold">共用 DeepSeek Harness 的 AI 接口：</strong> 通过本机回环的 Morph AI 共享桥，复用 Harness 当前默认的模型与账号，无需另填 API Key。当前：<span className="font-code">{info?.provider === "harness" ? info.engineName : "保存后读取 Harness 当前模型"}</span>。需要本机 DeepSeek Harness 正在运行，并在插件管理中启用「Morph AI 共享桥」。
+                    </div>
+                  </div>
+                  <div className="settings-note">
+                    <ShieldCheck size={15} />
+                    <div>桥接只做一次性文本补全：不读取或创建会话、不调用 Harness 工具、不复制账号凭证。令牌只保存在本机 data/.harness-bridge-token（0600），带令牌的请求仅走 127.0.0.1 回环。Harness 里切换默认模型后，本应用下一次调用自动跟随。</div>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11.5px] text-muted">
+                    <Info size={14} className={info?.provider === "harness" && info.bridgeOnline === false ? "text-[var(--red)]" : "text-[var(--green)]"} />
+                    {info?.provider === "harness"
+                      ? info.bridgeOnline === false
+                        ? (info.bridgeDetail || "Harness AI 桥接当前不可用。请确认 Harness 正在运行并启用共享桥插件。")
+                        : "共用的 Harness 模型当前可达；需求洞察、方案、生成与改版都会走这条链路。"
+                      : "点「测试连接」可确认本机共享桥是否可达。"}
+                  </div>
+                </div>
+              ) : provider === "demo" ? (
                 <div className="mt-5 space-y-3">
                   <div className="settings-note">
                     <Info size={15} />
@@ -222,7 +252,7 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
               <div className="flex items-center justify-between gap-3 mt-6 pt-5 border-t border-line flex-wrap">
                 <div className="text-[11.5px] text-muted leading-relaxed max-w-[330px]">
                   {info ? (
-                    <>当前生效：<span className="text-ink font-semibold">{info.engineName}</span>{info.provider !== "demo" && info.hasKey ? ` · 密钥 ${info.maskedKey}` : ""}</>
+                    <>当前生效：<span className="text-ink font-semibold">{info.engineName}</span>{info.provider !== "demo" && info.provider !== "harness" && info.hasKey ? ` · 密钥 ${info.maskedKey}` : info.provider === "harness" ? " · 共享 Harness 账号" : ""}</>
                   ) : "正在读取当前配置…"}
                 </div>
                 <div className="flex items-center gap-2">

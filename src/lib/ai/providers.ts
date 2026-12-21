@@ -1,4 +1,5 @@
 import type { ResolvedAIConfig } from "./config";
+import { completeViaHarness } from "./harness";
 
 export interface PromptMessage {
   role: "system" | "user" | "assistant";
@@ -9,6 +10,8 @@ export interface CompletionOptions {
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
+  /** Harness-provider only: adapter reasoning effort for this one-shot call. */
+  reasoningEffort?: string;
 }
 
 export class AIProviderError extends Error {
@@ -48,6 +51,7 @@ function contentToText(content: unknown): string {
 /** Call an OpenAI-compatible or Anthropic Messages endpoint. Never used for the offline demo engine. */
 export async function completeChat(config: ResolvedAIConfig, messages: PromptMessage[], opts: CompletionOptions = {}): Promise<string> {
   if (config.provider === "demo") throw new AIProviderError("演示引擎不需要远程模型调用");
+  if (config.provider === "harness") return completeViaHarness(messages, opts);
   if (!config.apiKey) throw new AIProviderError("尚未配置 API Key。请在左下角「AI 引擎设置」中填写，或切换回演示引擎。");
   if (!config.model) throw new AIProviderError("尚未配置模型名称。");
   const maxTokens = opts.maxTokens ?? 4096;

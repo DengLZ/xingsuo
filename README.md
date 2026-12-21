@@ -4,7 +4,7 @@
 
 - **本地试玩地址**：<http://localhost:3000>（按下方步骤启动后访问）
 - **在线 Demo / 公开 GitHub**：仓库中尚未写入公开链接，因为当前环境没有部署平台与 GitHub 凭据。可直接填写链接的位置、部署步骤和验收清单见 [docs/SUBMISSION.md](docs/SUBMISSION.md)。
-- **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎。
+- **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎；可通过一个本机 DSH 插件直接**共用 DeepSeek Harness 的 AI 账号与当前默认模型**。
 
 ![首页](docs/screenshots/dashboard.png)
 
@@ -33,28 +33,49 @@ pnpm build && pnpm start
 
 > 如果系统里只有被硬编码签名或受限的 Node（例如某些桌面应用内置的 Node），原生 SWC 可能因 macOS 库校验而加载失败。请改用 [nodejs.org](https://nodejs.org) 的官方 LTS Node。
 
-可选环境变量见 [.env.example](.env.example)：`DATABASE_PATH`、`APP_SECRET`、`AI_PROVIDER` / `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL`、`MORPH_SEED=0`（关闭示例项目）。
+可选环境变量见 [.env.example](.env.example)：`DATABASE_PATH`、`APP_SECRET`、`AI_PROVIDER` / `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL`、`MORPH_SEED=0`（关闭示例项目）、`MORPH_HARNESS_URL` / `MORPH_HARNESS_TOKEN_FILE`（Harness 共享桥）。
 
-## 3. AI 引擎：演示引擎与真实模型
+### 2.1 共用本机 DeepSeek Harness 的 AI（零 Key、真实模型）
 
-点左下角「当前引擎」或首页右上角「切换」打开设置弹窗（实现见 [SettingsDialog.tsx](src/components/SettingsDialog.tsx)）。
+仓库中的 [harness-bridge](harness-bridge) 是一个本地 Host-only DSH 插件。把它装进当前 Harness 配置（在 Harness 的 **Plugins → Add plugin** 里选择本目录，或让 Agent 调用 `plugin_manager install_bundle` 指向这个绝对路径）后：
 
-### 3.1 内置演示引擎（默认，零配置）
+- Harness 会在本机回环 Web 端口注册 `GET /morph-ai/health` 与 `POST /morph-ai/complete`，并通过 `ctx.llm.stream` 使用**当前 Harness 默认选择**的 provider / model / 账号，不复制任何凭证。
+- 首次激活自动生成 `data/.harness-bridge-token`（0600）；桥接请求需 Bearer 令牌，且拒绝带 `Origin` 的浏览器来源。插件的 `docs/DETAIL.md` 写明了接口与边界。
+- 在本应用「AI 引擎设置」中选择 **Harness AI**（无需填 Key）即可。Harness 里切换默认模型之后，本应用下一次调用自动跟随，无需重启应用。
+- 解析顺序：`MORPH_HARNESS_URL` → `DSH_WEB_URL` → `http://127.0.0.1:58686`；令牌路径：`MORPH_HARNESS_TOKEN_FILE` → `data/.harness-bridge-token`。默认模型当前为 `deepseek-account / deepseek-flash`。
+- 若 Harness / 插件不可用，「测试连接」和保存会给出明确报错，可随时切回演示引擎或自带 Key 的模型。**在线部署的普通服务器没有本机 Harness**，届时请使用演示引擎或自己的模型 Key。
 
-为了让没有 API Key 的面试官也能完整试玩，我们内置了一个**透明标注的规则化生成引擎**（`provider: demo`）：
+> 当前工作台已在 DSH Desktop 中安装并启用 `@local/morph-ai-bridge`，应用的 AI 引擎当前设为 Harness AI；`pnpm test:e2e` / `test:provider` 会临时切到演示 / Mock 模式，并在 finally 中恢复原引擎。
+
+## 3. AI 引擎：Harness 共享、演示引擎与自带 Key 模型
+
+点左下角「当前引擎」或首页右上角「切换」打开设置弹窗（实现见 [SettingsDialog.tsx](src/components/SettingsDialog.tsx)）。共有 4 个引擎选项：
+
+### 3.1 Harness AI（共用本机 DeepSeek Harness，零 Key 的真实模型）
+
+设置页选 **Harness AI** 后，需求洞察、需求沟通、方案生成/调整、整站 HTML 生成与迭代改版全部走 Harness 的 `ctx.llm` 接口与本机共享桥（[src/lib/ai/harness.ts](src/lib/ai/harness.ts)、[harness-bridge/index.js](harness-bridge/index.js)）。
+
+- **实际验证**：当前环境用真实共享账号 `deepseek-account / deepseek-flash` 成功生成了一份「半页书房」方案（8 项功能、3 个界面）、一轮方案修订，以及一个 **72 KB 单文件阅读应用**（0 运行时错误）；示例截图见 [docs/screenshots/example-harness-reading.png](docs/screenshots/example-harness-reading.png)。验证不是拿演示引擎冒充的。
+- **推理强度与输出长度**：Harness 的推理模型在生成大段 HTML 时会把大量 token 花在思维链上，本应用为规划类调用设置 high reasoning / 更大输出预算，为 HTML 生成、改版和短沟通设置 `reasoningEffort: off`，避免被截断；若仍截断会返回明确的长度上限错误，不把坏内容写入版本。
+- **安全边界**：桥接只提供一次性文本补全，不暴露会话/工具/凭据；无令牌返回 401，带 `Origin` 的请求一律拒绝，请求体上限 2 MB，并发上限 4，客户端断开时取消上游调用。它只绑定 Harness 现有 loopback Web 端口。设置弹窗效果见 [settings-harness.png](docs/screenshots/settings-harness.png)。
+
+### 3.2 内置演示引擎（默认零配置，离线稳定）
+
+为了让没有 API Key / 未启动 Harness 的面试官也能完整试玩，我们内置了一个**透明标注的规则化生成引擎**（`provider: demo`）：
+
 
 - **真实可用的生成应用**：按需求识别任务看板、客户 CRM、预约、记账、习惯打卡、点单、库存、阅读书房、灵感笔记等类型，生成完整、精致、响应式的单文件应用；支持新建/编辑/删除、状态流转、搜索筛选、统计图表、下单结算、预算、打卡热力图、导出等真实交互，并用 `localStorage` 持久化。
 - **真实的完整工作流**：任务拆解、必要条件、澄清问题、原型方案、方案修改、功能清单、构建日志、静态/运行时自检、就地编辑、批注、迭代、版本回滚全部可用，不是静态假页面。
 - **可解释的边界**：演示引擎是确定性的，不等同于大模型的开放生成。它认识常见产品类型与修改意图（改文案、改主色/整体风格、调尺寸留白、显示/隐藏功能等）；遇到无法确定性执行的开放需求会明确报错并保留意见，而不是假装完成。设置弹窗里也明确写明了这一点。
 
-### 3.2 接入真实大语言模型（OpenAI 兼容 / Anthropic）
+### 3.3 自带 Key 接入真实大语言模型（OpenAI 兼容 / Anthropic）
 
 在设置中切换为 **OpenAI 兼容**（DeepSeek、OpenAI、通义千问等 `/chat/completions` 接口）或 **Anthropic Messages API**，填写 Base URL、模型名与 API Key 即可。也可用环境变量配置。
 
 - **真实调用链**：需求洞察 → JSON 校验与修复 → 方案生成 → 方案调整 → 补充沟通 → 完整 HTML 生成 → 迭代改版，每一步都走真实模型调用（[src/lib/ai/index.ts](src/lib/ai/index.ts)、[src/lib/ai/providers.ts](src/lib/ai/providers.ts)、[src/lib/ai/prompts.ts](src/lib/ai/prompts.ts)）。
-- **结构化输出容错**：容忍 Markdown 代码块、前后解释文字、尾随逗号；缺失/不规范字段会回退或归一化；HTML 必须完整并以 `</html>` 结束，否则给出可读错误，不写入坏版本。
+- **结构化输出容错**：容忍 Markdown 代码块、前后解释文字、尾随逗号，并使用 `jsonrepair` 修复模型偶发的字符串拼接/注释等非法 JSON；缺失/不规范字段会回退或归一化；HTML 必须完整并以 `</html>` 结束，否则给出可读错误，不写入坏版本。
 - **密钥安全**：API Key 用 AES-256-GCM 加密后保存在服务端 SQLite，密钥由 `APP_SECRET` 或 `data/.secret` 派生；接口仅返回掩码。密钥不会写入生成应用或发给浏览器。
-- **已用本地 Mock Provider 验证**：`tests/run-provider-test.mjs` 启动一个 OpenAI 兼容的模拟服务，完整走通真实调用链（发现→沟通→方案→调整→构建→就地编辑→模型改版），并验证三版应用数据不丢。我们**没有**在仓库中附带任何真实厂商的密钥。
+- **已用本地 Mock Provider 验证**：`tests/run-provider-test.mjs` 启动一个 OpenAI 兼容的模拟服务，完整走通真实调用链（发现→沟通→方案→调整→构建→就地编辑→模型改版），并验证三版应用数据不丢；另外当前环境已用真实的 Harness 共享账号验证了发现、方案、修订与整站生成。我们**没有**在仓库中附带任何真实厂商的密钥。
 
 > 真实模型的质量与输出长度限制因模型而异。若生成 HTML 被截断，请换用支持更长输出（建议 8k–16k tokens 输出）的模型；生成结果可在预览与自检中验收，再通过批注迭代修正。
 
@@ -126,7 +147,7 @@ pnpm build && pnpm start
 | --- | --- |
 | ![迭代后](docs/screenshots/after-iteration.png) | ![工作台](docs/screenshots/workbench.png) |
 
-更多截图见 [docs/screenshots](docs/screenshots)：包括 [构建现场](docs/screenshots/build.png)、[就地编辑](docs/screenshots/inline-editing.png)、[示例：习惯打卡应用](docs/screenshots/example-habit.png) 等。
+更多截图见 [docs/screenshots](docs/screenshots)：包括 [构建现场](docs/screenshots/build.png)、[就地编辑](docs/screenshots/inline-editing.png)、[示例：习惯打卡应用](docs/screenshots/example-habit.png)、[真实 Harness AI 生成的阅读应用](docs/screenshots/example-harness-reading.png) 等。
 
 ## 6. 示例项目与 Demo 引擎覆盖
 
@@ -145,13 +166,16 @@ pnpm typecheck      # TypeScript 严格检查
 pnpm test:engines   # 9 类生成应用的语法 + 真实交互 + 刷新持久化（独立本地服务，无需启动站点）
 pnpm build && pnpm start   # 另开终端启动站点后：
 pnpm test:e2e       # 从首页到 v4 迭代、历史预览、质量页的 25 项端到端断言
-pnpm test:provider  # 真实 Provider 调用链（本地 OpenAI 兼容 Mock），结束后自动恢复演示引擎
+pnpm test:provider  # 真实 Provider 调用链（本地 OpenAI 兼容 Mock），结束后恢复原 AI 引擎
+pnpm test:harness   # 共用 Harness AI 桥接冒烟：切换→健康检查→让共享模型回复（需 Harness 正在运行）
 ```
 
 - `tests/e2e.mjs` 通过浏览器真实鼠标坐标操作缩放后的预览 iframe，覆盖：新建需求→澄清→方案→AI 调整→确认→构建→应用内新建真实任务→刷新持久化→就地编辑→两处批注→迭代→工作台新增功能→发布 v4→验证功能真实解锁→版本历史→历史只读预览→回到当前版本→质量页；结束后自动删除测试项目。
 - `pnpm test:engines` 当前最新执行结果：**9/9 应用通过，全部检查项通过**（任务、CRM、库存、预约、记账、习惯、点单、阅读、笔记）。
 - `pnpm test:e2e` 最新执行结果：**25/25 断言通过**，无页面级运行时错误。
-- `pnpm test:provider` 最新执行结果：真实 Provider 流程通过（发现→沟通→方案→调整→构建→数据水合→就地编辑→模型改版），结束后自动恢复演示引擎并删除测试项目。
+- `pnpm test:provider` 最新执行结果：真实 Provider 流程通过（发现→沟通→方案→调整→构建→数据水合→就地编辑→模型改版），结束后自动恢复原 AI 引擎并删除测试项目。
+- `pnpm test:harness` 最新执行结果：通过本机回环桥接到 `deepseek-account/deepseek-flash` 并得到真实回复；此外已手工/脚本验证真实共享模型完成发现、方案、修订与 72 KB 整站生成（见 3.1）。
+- 回归修复：`features.id` 是全局主键，之前同一领域的两个项目（如示例「半页书房」与自建阅读项目）会生成相同 ID 触发 `UNIQUE constraint failed`。现在 `makeFeatures` 始终分配唯一 ID，`replaceFeatures` 写入前也会检测/重建冲突 ID（`src/lib/ai/archetypes.ts`、`src/lib/store.ts`）。
 
 > 说明：`playwright-core` 默认使用本机 Google Chrome（macOS 路径）；其他环境请设置 `CHROME_PATH`。
 
@@ -188,7 +212,8 @@ src/
     qa.ts                           静态自检与运行时报告合并
     seed.ts                         首次启动示例项目
     ai/
-      config.ts / providers.ts      BYOK 配置加密与模型调用
+      config.ts / providers.ts      AI 引擎配置、BYOK 加密与模型调用
+      harness.ts                    共享 Harness AI 的本机桥接客户端
       prompts.ts / index.ts         提示词、JSON/HTML 抽取校验与任务编排
       archetypes.ts / themes.ts     演示引擎的领域知识、功能目录、风格主题
       demo-plan.ts / demo-html.ts   演示引擎：拆解、方案、调整、原型→HTML
@@ -199,6 +224,8 @@ tests/
   engine-interactions.ts           9 类生成应用交互回归
   mock-ai-server.mjs               本地 OpenAI 兼容 Mock
   real-provider-flow.mjs / run-provider-test.mjs
+  harness-smoke.mjs                共用 Harness AI 连接冒烟
+harness-bridge/                    DSH Host-only 插件：本机共享桥（index.js、cordis.patch.yml、图标/元数据/说明）
 docs/
   SUBMISSION.md                    笔试文档可填写内容、演示脚本与交付说明
   screenshots/                     产品截图
@@ -222,7 +249,7 @@ PORT=3000 DATABASE_PATH=/data/morph.db APP_SECRET=<随机长字符串> pnpm star
 
 1. 必须挂载 `/data` 持久卷，设置 `DATABASE_PATH=/data/morph.db` 与固定的 `APP_SECRET`（否则容器重建后项目、加密密钥与生成应用数据都会丢失/无法解密）。
 2. 暴露 3000 端口并配置 HTTPS 反向代理；设置 `PORT`。
-3. 公网 Demo 建议在前置网关加 HTTP Basic Auth 或访问令牌（当前应用按题目要求无注册/登录）；若需接入真实模型，建议用环境变量而非把 API Key 存在共享实例里。
+3. 公网 Demo 建议在前置网关加 HTTP Basic Auth 或访问令牌（当前应用按题目要求无注册/登录）；若需接入真实模型，建议用环境变量而非把 API Key 存在共享实例里。`harness-bridge/` 只适用于能访问你本机 DSH 的场景（在线部署容器通常不可用），公网请用 BYOK 或演示引擎。
 4. 部署完成后把 URL 与仓库地址填入 [docs/SUBMISSION.md](docs/SUBMISSION.md) 的对应位置。
 
 ## 10. 已知局限与下一步

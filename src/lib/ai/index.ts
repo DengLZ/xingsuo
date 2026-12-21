@@ -199,7 +199,7 @@ export interface PlanResult {
 export async function runDiscover(prompt: string): Promise<{ analysis: Analysis; questions: QuestionDraft[] }> {
   const cfg = resolveAIConfig();
   if (cfg.provider === "demo") return demoDiscover(prompt);
-  const text = await completeChat(cfg, discoverMessages(prompt), { maxTokens: 4500, temperature: 0.45 });
+  const text = await completeChat(cfg, discoverMessages(prompt), { maxTokens: cfg.provider === "harness" ? 12000 : 4500, temperature: 0.45, ...(cfg.provider === "harness" ? { reasoningEffort: "high" } : {}) });
   const raw = extractJsonObject(text);
   return normalizeDiscover(raw, prompt);
 }
@@ -210,7 +210,7 @@ export async function runPlan(project: Project, questions: Question[], notes: st
   const spec = specForProject(project);
   const answers = answersMap(questions);
   const style = (STYLE_OPTIONS.find((s) => String(answers.style ?? "").includes(s.label))?.key ?? null) as StyleKey | null;
-  const text = await completeChat(cfg, planMessages(project, questions, notes), { maxTokens: 6000, temperature: 0.5 });
+  const text = await completeChat(cfg, planMessages(project, questions, notes), { maxTokens: cfg.provider === "harness" ? 16000 : 6000, temperature: 0.5, ...(cfg.provider === "harness" ? { reasoningEffort: "high" } : {}) });
   const raw = extractJsonObject(text) as Record<string, unknown>;
   const blueprint = normalizeBlueprint(raw.blueprint ?? raw, spec, project.name, style);
   const features = normalizeFeatures(raw.features, spec);
@@ -224,7 +224,7 @@ export async function runRevisePlan(project: Project, questions: Question[], blu
   const spec = specForProject(project);
   const answers = answersMap(questions);
   const style = (STYLE_OPTIONS.find((s) => String(answers.style ?? "").includes(s.label))?.key ?? null) as StyleKey | null;
-  const text = await completeChat(cfg, revisePlanMessages(project, questions, blueprint, features, feedback), { maxTokens: 6000, temperature: 0.45 });
+  const text = await completeChat(cfg, revisePlanMessages(project, questions, blueprint, features, feedback), { maxTokens: cfg.provider === "harness" ? 16000 : 6000, temperature: 0.45, ...(cfg.provider === "harness" ? { reasoningEffort: "high" } : {}) });
   const raw = extractJsonObject(text) as Record<string, unknown>;
   const nextBlueprint = normalizeBlueprint(raw.blueprint ?? raw, spec, blueprint.appName, (blueprint.design.styleKey as StyleKey | undefined) ?? style);
   const nextFeatures = normalizeFeatures(raw.features, spec, features);
@@ -234,7 +234,7 @@ export async function runRevisePlan(project: Project, questions: Question[], blu
 export async function runChat(project: Pick<Project, "prompt">, questions: Question[], message: string): Promise<string> {
   const cfg = resolveAIConfig();
   if (cfg.provider === "demo") return demoChatReply(project, message);
-  const reply = await completeChat(cfg, chatMessages(project as Project, questions, message), { maxTokens: 400, temperature: 0.6, timeoutMs: 60000 });
+  const reply = await completeChat(cfg, chatMessages(project as Project, questions, message), { maxTokens: cfg.provider === "harness" ? 1500 : 400, temperature: 0.6, timeoutMs: 60000, ...(cfg.provider === "harness" ? { reasoningEffort: "off" } : {}) });
   return truncate(reply.trim().replace(/^["“]|["”]$/g, ""), 260);
 }
 
@@ -252,7 +252,7 @@ export async function runGenerateHtml(input: GenerateHtmlInput): Promise<{ html:
     return { html: buildDemoHtml({ project: input.project, questions: input.questions, blueprint: input.blueprint, features: input.features }), provider: "demo" };
   }
   if (!input.blueprint) throw new Error("方案尚未生成，无法开始实现。");
-  const text = await completeChat(cfg, htmlBuildMessages({ project: input.project, questions: input.questions, blueprint: input.blueprint, features: input.features, notes: input.notes ?? [] }), { maxTokens: 18000, temperature: 0.35, timeoutMs: 360000 });
+  const text = await completeChat(cfg, htmlBuildMessages({ project: input.project, questions: input.questions, blueprint: input.blueprint, features: input.features, notes: input.notes ?? [] }), { maxTokens: cfg.provider === "harness" ? 30000 : 18000, temperature: 0.35, timeoutMs: 480000, ...(cfg.provider === "harness" ? { reasoningEffort: "off" } : {}) });
   return { html: extractHtmlDocument(text), provider: "real" };
 }
 
@@ -279,12 +279,14 @@ export async function runReviseHtml(input: ReviseHtmlInput): Promise<ReviseHtmlO
     const res = applyDemoPatches(input.currentHtml, input.items, spec);
     return { html: res.html, appliedNotes: res.applied, enabledFeatures: res.enabledFeatures, disabledFeatures: res.disabledFeatures, provider: "demo" };
   }
-  const text = await completeChat(cfg, htmlReviseMessages({ project: input.project, blueprint: input.blueprint, currentHtml: input.currentHtml, items: input.items }), { maxTokens: 18000, temperature: 0.3, timeoutMs: 360000 });
+  const text = await completeChat(cfg, htmlReviseMessages({ project: input.project, blueprint: input.blueprint, currentHtml: input.currentHtml, items: input.items }), { maxTokens: cfg.provider === "harness" ? 30000 : 18000, temperature: 0.3, timeoutMs: 480000, ...(cfg.provider === "harness" ? { reasoningEffort: "off" } : {}) });
   return { html: extractHtmlDocument(text), appliedNotes: [], enabledFeatures: [], disabledFeatures: [], provider: "real" };
 }
 
 export function providerLabel(cfg: ResolvedAIConfig): string {
-  return cfg.provider === "demo" ? "Morph 演示引擎" : `${cfg.provider === "anthropic" ? "Anthropic" : "OpenAI 兼容"} · ${cfg.model}`;
+  if (cfg.provider === "demo") return "Morph 演示引擎";
+  if (cfg.provider === "harness") return "Harness AI（共享当前默认模型）";
+  return `${cfg.provider === "anthropic" ? "Anthropic" : "OpenAI 兼容"} · ${cfg.model}`;
 }
 
 export function specFor(prompt: string): ArchetypeSpec {

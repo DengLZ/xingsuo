@@ -27,6 +27,7 @@ page.on("pageerror", (e) => errs.push(`pageerror: ${e.message}`));
 page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*(400|409|422)/.test(m.text())) errs.push(`console: ${m.text()}`); });
 page.on("dialog", (d) => d.accept());
 let projectId = "";
+let previousProvider = "demo";
 let frame = null;
 const getFrame = () => page.frames().find((f) => f.url().includes("/preview"));
 async function clickFrame(selector, fx = null, fy = null) {
@@ -41,6 +42,15 @@ async function waitVersion(v) { await page.waitForFunction((ver) => document.que
 async function shot(name) { await page.screenshot({ path: path.join(OUT, `e2e-${name}.png`) }); }
 
 try {
+  // This acceptance suite asserts the deterministic demo engine. Remember the user's
+  // provider and switch only for the test; the finally block restores it.
+  try {
+    const current = await (await fetch(`${BASE}/api/settings`)).json();
+    previousProvider = current.info.provider;
+  } catch { /* defaults to demo */ }
+  if (previousProvider !== "demo") {
+    await fetch(`${BASE}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", provider: "demo" }) });
+  }
   console.log("▶ 01 首页与需求洞察");
   await page.goto(`${BASE}/`, { waitUntil: "load" });
   await page.waitForTimeout(1000);
@@ -197,4 +207,7 @@ try {
 } finally {
   if (projectId) { try { await fetch(`${BASE}/api/projects/${projectId}`, { method: "DELETE" }); } catch { /* best effort cleanup */ } }
   await browser.close();
+  if (previousProvider === "harness") {
+    try { await fetch(`${BASE}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", provider: "harness" }) }); } catch { /* best effort restore */ }
+  }
 }

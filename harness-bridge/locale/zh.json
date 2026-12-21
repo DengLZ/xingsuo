@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Morph AI 共享桥",
+    "description": "通过带令牌保护的本机回环接口，把 Harness 已配置的 AI 提供商与当前默认模型共享给本机的形所 MORPH 应用。",
+    "detail": "docs/DETAIL.md"
+  }
+}

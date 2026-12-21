@@ -1,6 +1,7 @@
 import type { Blueprint, Feature, Project, Question, WorkItem } from "../types";
 import type { PromptMessage } from "./providers";
 import { formatAnswer } from "../utils";
+import { jsonrepair } from "jsonrepair";
 
 export const ANALYST_SYSTEM = `你是「形所 MORPH」的资深产品策略师兼技术负责人。你的任务不是立刻写代码，而是像一位靠谱的产品合伙人：先拆解任务，再识别必要条件，最后只追问真正影响交付的问题。
 
@@ -221,13 +222,20 @@ export function extractJsonObject(text: string): unknown {
       return JSON.parse(slice);
     } catch {
       // Remove trailing commas outside of strings (common model slip).
-      const repaired = slice.replace(/,\s*([}\]])/g, "$1");
+      const repaired = slice.replace(/,\s*([}\]])/g, "$1").replace(/"\s*\+\s*"/g, "");
       try {
         return JSON.parse(repaired);
       } catch {
-        /* fallthrough */
+        /* try the tolerant repair below */
       }
     }
+  }
+  // Real models occasionally emit JS-like string concatenation, unquoted keys, or
+  // comments. jsonrepair can recover these common slips without another model call.
+  try {
+    return JSON.parse(jsonrepair(clean));
+  } catch {
+    /* fallthrough */
   }
   throw new Error("模型没有返回合法的 JSON，请重试；如果持续失败，可更换模型或切换演示引擎。");
 }

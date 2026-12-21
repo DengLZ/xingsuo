@@ -21,9 +21,14 @@ async function waitFor(url, tries = 50) {
 }
 
 let exitCode = 0;
+let previousProvider = "demo";
 try {
   await waitFor(`http://127.0.0.1:${PORT}/health`);
   await waitFor(`${BASE}/api/settings`);
+  try {
+    const current = await (await fetch(`${BASE}/api/settings`)).json();
+    previousProvider = current.info.provider;
+  } catch { /* defaults to demo */ }
   const saved = await fetch(`${BASE}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", provider: "openai", baseUrl: `http://127.0.0.1:${PORT}/v1`, model: "mock-real", apiKey: "sk-mock-test-key-123456" }) });
   if (!saved.ok) throw new Error(`Unable to configure mock provider: ${await saved.text()}`);
   exitCode = await new Promise((resolve) => {
@@ -35,7 +40,10 @@ try {
   console.error(err);
   exitCode = 1;
 } finally {
-  try { await fetch(`${BASE}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", provider: "demo" }) }); } catch { /* best effort */ }
+  try {
+    const restore = previousProvider === "harness" ? { action: "save", provider: "harness" } : { action: "save", provider: "demo" };
+    await fetch(`${BASE}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(restore) });
+  } catch { /* best effort */ }
   mock.kill();
 }
 process.exit(exitCode);

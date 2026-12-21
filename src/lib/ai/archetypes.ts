@@ -1,4 +1,5 @@
 import type { BlueprintScreen, Feature, Priority, UserFlow } from "../types";
+import { newId } from "../utils";
 
 export type ArchetypeKey =
   | "tasks"
@@ -796,7 +797,7 @@ export function makeFeatures(spec: ArchetypeSpec, opts: { selected?: string[]; f
     else included = selected.has(d.title) || feedbackAdd.includes(d.key);
     if (feedbackAdd.includes(d.key)) included = true;
     return {
-      id: `feat_${spec.key}_${d.key}_${index}`,
+      id: newId("feat"),
       key: d.key,
       title: d.title,
       description: d.description,

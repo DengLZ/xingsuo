@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Morph AI bridge",
+    "description": "Shares Harness's configured AI provider and current default model with the local Morph Studio app through token-protected loopback routes.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+# Local bridge used by the Morph Studio exam project. It registers two loopback-only,
+# bearer-token protected routes on the existing Harness web server. No provider or
+# model configuration is changed here: it always uses the current default selection.
+- insert:
+    - id: morph-ai-bridge
+      name: '@local/morph-ai-bridge'
+      config: {}

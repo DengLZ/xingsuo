@@ -1,7 +1,7 @@
 /** Shared domain types. Kept dependency-free so both server and client can import them. */
 
 export type Stage = "discover" | "blueprint" | "building" | "showcase";
-export type ProviderId = "demo" | "openai" | "anthropic";
+export type ProviderId = "demo" | "harness" | "openai" | "anthropic";
 
 export interface Project {
   id: string;
@@ -265,6 +265,9 @@ export interface SettingsInfo {
   maskedKey: string;
   source: "database" | "env" | "default";
   engineName: string;
+  /** Harness bridge reachability, when the Harness provider is selected. */
+  bridgeOnline?: boolean;
+  bridgeDetail?: string;
 }
 
 export interface ProjectSummary extends Project {

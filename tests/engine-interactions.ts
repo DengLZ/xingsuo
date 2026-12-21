@@ -7,7 +7,7 @@ import http from "node:http";
 import vm from "node:vm";
 import path from "node:path";
 import { chromium, type Page, type Frame } from "playwright-core";
-import { STYLE_OPTIONS, detectArchetype, type StyleKey } from "../src/lib/ai/archetypes";
+import { STYLE_OPTIONS, detectArchetype, makeFeatures, type StyleKey } from "../src/lib/ai/archetypes";
 import { demoDiscover, demoPlan } from "../src/lib/ai/demo-plan";
 import { buildDemoHtml } from "../src/lib/ai/demo-html";
 import type { Question } from "../src/lib/types";
@@ -45,6 +45,11 @@ function buildScenario(s: Scenario): string {
 }
 
 async function main() {
+  // Regression: two projects of the same archetype must never share global feature ids.
+  const readingSpec = detectArchetype("个人阅读书房应用")!;
+  const ids = [...makeFeatures(readingSpec, {}), ...makeFeatures(readingSpec, {})].map((f) => f.id);
+  if (new Set(ids).size !== ids.length) throw new Error("feature ids are not unique across two same-archetype projects");
+  console.log(`✓ feature-id uniqueness regression: ${ids.length} generated feature ids are distinct`);
   const pages: Record<string, string> = {};
   for (const s of SCENARIOS) {
     const html = buildScenario(s);
