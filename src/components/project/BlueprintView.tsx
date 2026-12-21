@@ -389,11 +389,13 @@ export function BlueprintView({ state, act, refresh, onApproveAndStart, onBackTo
               <div className="feedback-box">
                 <label htmlFor="plan-feedback" className="flex items-center gap-2 text-[12.5px] font-bold"><MessageSquareText size={15} className="text-[var(--accent-deep)]" /> 想调整？直接告诉 AI</label>
                 <textarea id="plan-feedback" className="ui-input mt-2.5 min-h-[88px] resize-y leading-relaxed text-[13px]" placeholder="例如：整体色调更沉稳一些；把主色换成墨绿；增加导出功能；去掉搜索功能；改名为「拾光」…" value={feedback} onChange={(e) => setFeedback(e.target.value.slice(0, 1000))} disabled={adjusting || saving} maxLength={1000} />
-                <div className="flex flex-wrap gap-1.5 mt-2.5">
-                  {["整体风格更克制简洁", "主色换成墨绿", "增加导出功能"].map((ex) => (
+                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                  <span className="text-[10px] text-muted-2 mr-0.5">不知道怎么提？点一个例子：</span>
+                  {["整体风格更克制简洁", "主色换成墨绿", "信息层次更清楚", "布局更宽敞松弛", "增加导出功能"].map((ex) => (
                     <button key={ex} type="button" className="feedback-chip" onClick={() => setFeedback(ex)} disabled={adjusting || saving}>{ex}</button>
                   ))}
                 </div>
+                <p className="text-[10px] leading-relaxed text-muted-2 mt-2">点击只会填入输入框，你仍可删改；没有写到的部分会保持稳定，AI 只按你的意见调整方案。</p>
                 {planNote && <div className="plan-note"><Sparkles size={13} /> <span>{planNote}</span></div>}
                 <button type="button" className="ui-btn ui-btn-outline w-full mt-3" onClick={() => void revise()} disabled={adjusting || saving || feedback.trim().length < 2}>
                   {adjusting ? <><LoaderCircle size={16} className="ui-spinner" /> AI 正在根据意见调整方案…</> : <><Wand2 size={16} /> 让 AI 按意见调整方案</>}

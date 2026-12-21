@@ -197,7 +197,7 @@ export function htmlReviseMessages(ctx: { project: Project; blueprint: Blueprint
     })
     .join("\n");
   return [
-    { role: "system", content: HTML_SYSTEM + `\n\n═══ 本轮任务：迭代修改 ═══\n14. 在保留现有全部可用功能与数据的前提下，落实下面的修改清单。\n15. 保持同一个 localStorage 存储 key 与数据字段兼容，避免用户已有数据丢失；如必须迁移，先读取旧数据再补齐新字段。\n16. 若批注指定了定位元素（选择器），请优先修改该元素所代表的界面区域；同时审视上下文，不要只改一处而破坏整体一致性。\n17. 移除/隐藏某个功能时，只移除入口与逻辑，不要误删用户数据。\n18. 输出修改后的完整 HTML 文档（不是 diff、不是局部片段、不是解释）。` },
+    { role: "system", content: HTML_SYSTEM + `\n\n═══ 本轮任务：迭代修改 ═══\n14. 在保留现有全部可用功能与数据的前提下，落实下面的修改清单。\n15. 保持同一个 localStorage 存储 key 与数据字段兼容，避免用户已有数据丢失；如必须迁移，先读取旧数据再补齐新字段。\n16. 若批注指定了定位元素（选择器），请优先修改该元素所代表的界面区域；同时审视上下文，不要只改一处而破坏整体一致性。\n17. 移除/隐藏某个功能时，只移除入口与逻辑，不要误删用户数据。\n18. 输出修改后的完整 HTML 文档（不是 diff、不是局部片段、不是解释）。\n19. 最小改动原则：本轮只落实修改清单。没有被点名的模块、文案、配色、布局、导航和数据结构都不要顺手重写或“优化”；带选择器的意见默认只改该元素及其直接相关的交互。\n20. 如果两条意见可能冲突，采用更保守、保留现有功能与数据更多的方案，不要为了改外观删掉功能。\n21. 修改后确认原有按钮、输入框与事件绑定仍然存在；不能用重写整个页面来“保证实现”。` },
     {
       role: "user",
       content: `【应用】${ctx.blueprint?.appName ?? ctx.project.name} — ${ctx.blueprint?.tagline ?? ""}\n【产品概念】${ctx.blueprint?.concept ?? ""}\n【原始需求】${ctx.project.prompt}\n\n【当前完整 HTML 源码】\n${ctx.currentHtml}\n\n【本轮修改清单】\n${changeList}\n\n请输出修改后的完整 HTML 文档。`,

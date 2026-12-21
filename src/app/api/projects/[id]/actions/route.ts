@@ -6,7 +6,7 @@ import {
 } from "@/lib/store";
 import type { Feature, InlineEditOp, Priority, WorkItem, WorkItemStatus, WorkItemType } from "@/lib/types";
 import { answerFilled, newId, nowIso, truncate } from "@/lib/utils";
-import { runChat, runPlan, runRevisePlan, DemoPatchError } from "@/lib/ai";
+import { runChat, runPlan, runRevisePlan, runRefineRequest, DemoPatchError } from "@/lib/ai";
 import { BuildStartError, applyInlineEdits, startInitialBuild, startIterationJob } from "@/lib/jobs";
 import { mergeRuntimeQA, type RuntimeReport } from "@/lib/qa";
 
@@ -112,6 +112,28 @@ export async function POST(req: NextRequest, ctx: Params) {
         } catch (err) {
           const msg = err instanceof Error ? err.message : "AI 暂时无法回复，请稍后再试。";
           throw new ActionError(`补充内容已保存，但 AI 回复失败：${msg}`, 502);
+        }
+      }
+
+      case "refine_request": {
+        rejectWhileBuilding(id);
+        const text = typeof body.text === "string" ? body.text.trim() : "";
+        if (text.length < 1) throw new ActionError("先随便写下你的想法，哪怕只有几个字，我再帮你整理成具体需求。");
+        if (text.length > 1000) throw new ActionError("原始描述请控制在 1000 字以内。");
+        const itemType = body.itemType === "bug" || body.itemType === "feature" ? body.itemType : "change";
+        const severity = body.severity === "low" || body.severity === "high" ? body.severity : "medium";
+        try {
+          const refined = await runRefineRequest({
+            type: itemType,
+            severity,
+            text,
+            targetLabel: typeof body.targetLabel === "string" ? body.targetLabel.slice(0, 200) : null,
+            targetSelector: typeof body.targetSelector === "string" ? body.targetSelector.slice(0, 400) : null,
+            appName: project.name,
+          });
+          return NextResponse.json({ text: refined });
+        } catch (err) {
+          throw new ActionError(`整理描述失败：${err instanceof Error ? err.message : "请稍后再试"}`, 502);
         }
       }
 

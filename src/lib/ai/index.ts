@@ -238,6 +238,49 @@ export async function runChat(project: Pick<Project, "prompt">, questions: Quest
   return truncate(reply.trim().replace(/^["“]|["”]$/g, ""), 260);
 }
 
+export interface RefineRequestInput {
+  type: WorkItem["type"];
+  severity: WorkItem["severity"];
+  text: string;
+  targetLabel?: string | null;
+  targetSelector?: string | null;
+  appName?: string | null;
+}
+
+/**
+ * Turn a vague, emotional comment ("this looks bad") into a small, scoped, executable
+ * request for the code-generating model. Read-only helper: it never creates a WorkItem.
+ */
+export async function runRefineRequest(input: RefineRequestInput): Promise<string> {
+  const cfg = resolveAIConfig();
+  const raw = input.text.trim().replace(/\s+/g, " ").slice(0, 800);
+  const target = input.targetLabel ? `选中的元素：${input.targetLabel}` : "没有选中特定元素（按整体流程理解）";
+  if (cfg.provider === "demo") {
+    const subject = input.targetLabel ? `「${input.targetLabel}」` : "这个功能";
+    if (input.type === "bug") {
+      return `修复${subject}的异常：${raw}。期望恢复正常显示和可用行为并给出明确反馈；只改相关逻辑，其他功能、文案与数据保持不变。`;
+    }
+    if (input.type === "feature") {
+      return `为${subject}新增能力：${raw}。要求入口清晰、有操作反馈，刷新后结果仍保留；不影响已有功能与数据。`;
+    }
+    if (/挤|拥挤|留白/.test(raw)) return `调整${subject}的间距：适当增加内边距与留白，精简次要信息，让层级更清楚；只改这个元素，整体风格与数据保持不变。`;
+    if (/丑|不好看|不搭|不协调/.test(raw)) return `让${subject}更协调、更好看：提高文字对比度与视觉层次，减少不必要的装饰，保持整体风格统一；只改这个元素，其他功能与数据保持不变。`;
+    if (/小|大|醒目|显眼/.test(raw)) return `调整${subject}的视觉层级：${raw}。用适度的字号、字重或色彩对比提高可读性；只改这个元素，其他功能与数据保持不变。`;
+    return `调整${subject}：${raw}。请做最小且可验收的改动，只调整这个元素及其直接关联的交互；其他功能、文案、布局与数据保持不变。`;
+  }
+  const system = `你是「形所 MORPH」的需求整理助手。用户选中了应用中的一块区域，但不知道怎么把不满说清楚。请把用户含糊的原始想法改写成一条简洁、可执行、范围可控的中文修改需求，交给代码生成模型执行。\n只输出改写后的需求正文（1–3 句、≤180 字），不要解释、不要编号、不要 Markdown。规则：1. 保留用户原意，不要擅自发明新功能；2. 有选中元素时明确指向该元素；3. 需求必须可验收、尽量具体（例如把“好看一点”具体为层级/对比度/留白，但不要过度假设）；4. 明确写出“只改相关部分，其他功能、文案、布局与数据保持不变”；5. 缺陷只描述现象与期望行为；6. 如果用户原话已经足够清楚，可以轻微整理，不要改写过度。`;
+  const user = `应用：${input.appName || "当前应用"}\n意见类型：${input.type === "bug" ? "缺陷修复" : input.type === "feature" ? "新增功能" : "体验修改"}\n优先级：${input.severity}\n${target}\n${input.targetSelector ? `元素选择器：${input.targetSelector}\n` : ""}用户原话：${raw}\n\n请输出一条可以直接执行的修改需求。`;
+  const text = await completeChat(cfg, [{ role: "system", content: system }, { role: "user", content: user }], {
+    maxTokens: cfg.provider === "harness" ? 1200 : 500,
+    temperature: 0.2,
+    timeoutMs: 60000,
+    ...(cfg.provider === "harness" ? { reasoningEffort: "off" as string } : {}),
+  });
+  const cleaned = text.trim().replace(/^["“]|["”]$/g, "").replace(/^```[\s\S]*?\n/, "").trim();
+  if (!cleaned) throw new Error("AI 没有返回整理后的描述，请重试。");
+  return cleaned.slice(0, 300);
+}
+
 export interface GenerateHtmlInput {
   project: Project;
   questions: Question[];

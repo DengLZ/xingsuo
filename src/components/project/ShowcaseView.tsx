@@ -52,6 +52,22 @@ interface PinInfo {
   selector: string;
 }
 
+const QUICK_CHANGE_PROMPTS: Array<{ label: string; text: string }> = [
+  { label: "更醒目", text: "让这个元素的视觉更醒目：适当加强字号、字重或对比度，让重点更清楚；只改这个元素，其他功能与数据保持不变。" },
+  { label: "更克制", text: "让这个元素更克制、不抢眼：降低不必要的强调、饱和度或阴影，同时保持可读性；只改这个元素，其他功能与数据保持不变。" },
+  { label: "留白多一点", text: "这个元素周围太挤了：请增加内边距和间距，适当精简次要信息，让内容更舒展；只改这个元素，其他功能与数据保持不变。" },
+  { label: "字号大一点", text: "这个元素字号偏小：请适当放大文字，保持层级协调与可读性；只改这个元素，其他功能与数据保持不变。" },
+  { label: "文案更简洁", text: "请精简这个元素的文案：保留原意，删去冗余词语，表达更短更清楚；只改这个元素，其他功能与数据保持不变。" },
+  { label: "语气更亲切", text: "请把这个元素的文案改得更亲切、自然、像在对用户说话，但不要增加营销口号；只改这个元素，其他功能与数据保持不变。" },
+];
+
+const QUICK_BUG_PROMPTS: Array<{ label: string; text: string }> = [
+  { label: "点击没反应", text: "这个元素点击后没有反应或行为不符合预期。请修复相关交互并给出明确反馈；只改相关逻辑，其他功能与数据保持不变。" },
+  { label: "显示被遮挡 / 错位", text: "这个元素显示异常，存在错位、重叠或被遮挡。请检查布局与样式，让它在桌面与窄屏下都正常显示；只改这个元素，其他功能与数据保持不变。" },
+  { label: "刷新后数据丢失", text: "这里的修改在刷新页面后就丢失了。请检查数据持久化并修复，让结果刷新后仍然保留；只改相关逻辑，其他功能与数据保持不变。" },
+  { label: "操作时出现报错", text: "操作这个元素时出现异常或报错。请定位原因并修复，恢复正确行为且不引入新的错误；只改相关逻辑，其他功能与数据保持不变。" },
+];
+
 export function ShowcaseView({ state, act, refresh, settings, onStartIteration, requestedRevisionId, onClearRequestedRevision, busy }: Props) {
   const { toast } = useToast();
   const { project, items } = state;
@@ -71,6 +87,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
   const [draftSeverity, setDraftSeverity] = useState<WorkItem["severity"]>("medium");
   const [draftText, setDraftText] = useState("");
   const [addingItem, setAddingItem] = useState(false);
+  const [refining, setRefining] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(items.filter((i) => i.status === "open").map((i) => i.id)));
   const knownOpenRef = useRef<Set<string> | null>(null);
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
@@ -117,6 +134,10 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
 
   const openItems = useMemo(() => items.filter((i) => i.status === "open" || i.status === "in_progress").sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), [items]);
   const resolvedItems = useMemo(() => items.filter((i) => i.status === "resolved" || i.status === "closed").sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))), [items]);
+  const resolvedThisRevision = useMemo(
+    () => items.filter((i) => i.status === "resolved" && i.revisionId === viewRevision?.id),
+    [items, viewRevision?.id],
+  );
   const pinItems = useMemo(() => openItems.filter((i) => i.targetSelector), [openItems]);
   const pinIndex = useMemo(() => new Map(pinItems.map((p, i) => [p.id, i + 1])), [pinItems]);
   const pinList: PinInfo[] = useMemo(() => pinItems.map((i) => ({ id: i.id, selector: i.targetSelector as string })), [pinItems]);
@@ -452,6 +473,46 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
     }
   };
 
+  const refineDraft = async () => {
+    const raw = draftText.trim();
+    if (!raw) {
+      toast("先用一句话或几个字写下哪里不满意，我再来帮你整理成具体、范围可控的需求。", "info");
+      return;
+    }
+    if (refining) return;
+    setRefining(true);
+    try {
+      const res = await act({
+        type: "refine_request",
+        text: raw,
+        itemType: draftType,
+        severity: draftSeverity,
+        targetLabel: draftTarget?.label ?? null,
+        targetSelector: draftTarget?.selector ?? null,
+      });
+      const refined = typeof res.text === "string" ? res.text.trim() : "";
+      if (refined) setDraftText(refined.slice(0, 1200));
+      toast("已整理成明确、范围可控的描述；你仍可以继续修改。", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "整理描述失败，请稍后再试", "error");
+    } finally {
+      setRefining(false);
+    }
+  };
+
+  const reopenItem = async (item: WorkItem) => {
+    try {
+      await act({ type: "update_item", itemId: item.id, patch: { status: "open" } });
+      await refresh();
+      setFocusedItemId(item.id);
+      setSideTab("feedback");
+      toast("已重新打开并自动勾选：可补充说明，或再次开始迭代", "success");
+      window.setTimeout(() => document.getElementById(`item-card-${item.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 260);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "重新打开失败，请重试", "error");
+    }
+  };
+
   const deleteItem = async (item: WorkItem) => {
     if (!window.confirm(`确定删除这条「${item.title}」吗？`)) return;
     try {
@@ -692,6 +753,26 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                   </div>
                 </div>
 
+                {/* Verify what this revision changed; reopen anything that still misses. */}
+                {!isHistorical && resolvedThisRevision.length > 0 && (
+                  <div className="review-box">
+                    <div className="review-head">
+                      <div><strong><CheckCircle2 size={13} /> v{viewRevision.version} 改动核对</strong><span className="ui-pill ui-pill-green">本次已实现 {resolvedThisRevision.length} 项</span></div>
+                      <small>先对照验收，再决定是否继续改</small>
+                    </div>
+                    <div className="review-list">
+                      {resolvedThisRevision.map((it) => (
+                        <div className="review-row" key={it.id}>
+                          <CheckCircle2 size={13} className="text-[var(--green)] flex-none" />
+                          <div className="min-w-0 flex-1"><strong>{it.title}</strong><span>{it.source === "inline_edit" ? "来自就地编辑" : it.source === "annotation" ? "来自预览批注" : it.source === "manual" ? "来自手动工作项" : "来自自检"}</span></div>
+                          <button type="button" className="review-reopen" onClick={() => void reopenItem(it)} disabled={starting}>没改到位</button>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="review-note">没改到位时会重新打开并自动勾选；请补充具体说明，或直接再次开始迭代。若结果符合预期，继续批注下一处即可。</p>
+                  </div>
+                )}
+
                 {/* Composer */}
                 {composerOpen && !isHistorical ? (
                   <div className="composer-box">
@@ -709,7 +790,24 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                         <button key={t} type="button" className={`${draftType === t ? "active" : ""} ${t}`} onClick={() => { setDraftType(t); setDraftSeverity(t === "bug" ? "high" : t === "feature" ? "medium" : "medium"); }}>{TYPE_META[t].label}</button>
                       ))}
                     </div>
+                    {(draftType === "change" || draftType === "bug") && (
+                      <div className="quick-adjust">
+                        <span>不知道怎么描述？点一个方向填入</span>
+                        <div className="quick-adjust-list">
+                          {(draftType === "bug" ? QUICK_BUG_PROMPTS : QUICK_CHANGE_PROMPTS).map((q) => (
+                            <button key={q.label} type="button" className="quick-adjust-chip" onClick={() => setDraftText(q.text)} disabled={addingItem || refining}>{q.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <textarea className="ui-input !py-2.5 text-[13px] min-h-[96px] resize-y leading-relaxed" placeholder={draftType === "bug" ? "哪里不对？描述复现步骤或看到的错误现象…" : draftType === "feature" ? "想新增什么能力？例如：增加导出数据为 JSON 的功能…" : "哪里不满意？希望改成什么样？例如：把标题改成「…」、按钮大一点、主色换成墨绿…"} value={draftText} onChange={(e) => setDraftText(e.target.value.slice(0, 1200))} maxLength={1200} autoFocus disabled={addingItem} />
+                    <div className="composer-helper">
+                      <span>写不具体也没关系：</span>
+                      <button type="button" className="composer-refine-btn" onClick={() => void refineDraft()} disabled={addingItem || refining || !draftText.trim()}>
+                        {refining ? <><LoaderCircle size={12} className="ui-spinner" /> 正在整理…</> : <><Sparkles size={12} /> AI 帮我整理成可执行描述</>}
+                      </button>
+                      <span className="composer-helper-note">会补全“改哪里、期望结果、保持其他不变”</span>
+                    </div>
                     <div className="flex items-center justify-between gap-2 mt-2.5 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] text-muted">优先级</span>
