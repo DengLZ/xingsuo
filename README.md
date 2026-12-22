@@ -3,6 +3,7 @@
 > 一个类似 Atoms 的 AI 应用工坊：三个真正可以修改的页面——**需求**（完整功能清单 + 专家辩证评审）、**原型**（色调/布局/前端体验）、**交付预览**（全屏实操 + 批注 + 文字调整）。生成与自检在后台自动完成，不再占用用户的操作步骤。
 
 - **本地试玩地址**：<http://localhost:3000>（按下方步骤启动后访问）
+- **设计文档**：[docs/DESIGN.md](docs/DESIGN.md)（实现思路与关键取舍、当前完成度、后续扩展优先级）
 - **在线 Demo（已部署）**：<http://xingsuo.ihaveagoodidea.vip:3000>；当前该域名 HTTP 请求被阿里云 ICP 备案系统拦截，可暂时使用裸机 IP <http://39.105.171.155:3000/>（详见 [docs/DEPLOY.md](docs/DEPLOY.md)）。公开 GitHub 链接仍待你自行推送。
 - **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎；可通过一个本机 DSH 插件直接**共用 DeepSeek Harness 的 AI 账号与当前默认模型**。
 - **公网在线体验（新增）**：在项目工作台点击「公网发布」可把当前项目发布为随机子域名 `<slug>-demo.ihaveagoodidea.vip`，通过阿里云 DNS API 自动幂等创建 CNAME；线上就是可操作的应用本身，迭代后自动跟随当前版本。填写阿里云 Key、部署并解析 `xingsuo.ihaveagoodidea.vip` 即可开通；本次部署已把端口设为 3000/HTTP（域名因未 ICP 备案目前被阿里云拦截，见部署文档）。
@@ -83,10 +84,11 @@ pnpm build && pnpm start
 
 ## 4. 关键设计决策与取舍
 
-### 4.1 先确认再构建（Stage Gate）
+### 4.1 先确认再构建，生成后仍可修改（三页分工）
 
-- 未回答完必答问题不能生成方案；未确认方案不能开始构建。方案确认后变为只读，避免“边构建边改范围”。
-- 之后的新增功能与缺陷统一通过**版本迭代**进入，而不是偷偷改写已确认方案。失败的首版构建会释放方案锁，允许调整或重试。
+- 未回答完必答问题不能生成方案；确认原型后才自动生成。**生成与自检在后台执行，不再作为独立导航步骤展示**（用户不能在那个页面做修改）。
+- **需求 / 原型 / 交付预览** 三个页面在生成后仍可修改：需求页直接调整功能清单并重新触发专家评审；原型页调整色板、字体气质、布局与概念；确认或已交付后，再点击「保存原型并重新生成」得到新的 Revision，旧版本保留。
+- 之后的新增功能与缺陷仍统一通过**版本迭代**进入；批注/文字调整是面向当前版本的另一条修改路径。失败的首版构建会释放方案锁，允许调整或重试。
 - 功能分级 P0（锁定必须有）/P1（默认首版）/P2（默认后续，可勾选纳入），每条都有可观察的验收标准；构建时真正控制模块显隐与行为。
 
 ### 4.2 为什么生成“单文件 HTML 应用”而不是 Next.js 工程
@@ -180,7 +182,7 @@ pnpm build && pnpm start
 | `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` | 无 | 可选环境变量；设置弹窗保存的加密凭证优先。环境变量不建议提交进 Git |
 | `ALIYUN_DNS_ENDPOINT` | `https://alidns.aliyuncs.com/` | 仅用于本地 Mock 测试覆盖 endpoint |
 
-> **当前验证状态**：已用本地模拟阿里云 RPC 服务端到端验证签名、权限校验、首次 `AddDomainRecord`、幂等重复发布、目标变化 `UpdateDomainRecord`、删除记录以及 Host 重写访问；并用该 Mock 完成了“保存凭证 → 发布 → `Host` 请求返回真实生成应用 → 关闭公网访问”的 API 测试。由于当前环境还没有你的阿里云 AccessKey，且 `xingsuo.ihaveagoodidea.vip` 尚无可解析的 A 记录，**真实公网打开需要先部署并填入 Key**；截图见 [发布弹窗](docs/screenshots/publish-dialog.png)。
+> **当前验证状态**：已用本地模拟阿里云 RPC 服务端到端验证签名、权限校验、首次 `AddDomainRecord`、幂等重复发布、目标变化 `UpdateDomainRecord`、删除记录以及 Host 重写访问；真实阿里云 AccessKey 已配置，平台与随机演示子域名的解析记录已创建，并已部署到服务器。但该域名当前的 HTTP 请求被阿里云 **ICP 备案系统** 拦截（403），域名地址需完成备案或迁境外后才可用；现阶段用 `http://39.105.171.155:3000` 访问平台，并用 `/api/public-site?host=<slug>-demo.ihaveagoodidea.vip` 验证生成应用。详见 [docs/DEPLOY.md](docs/DEPLOY.md)；截图见 [发布弹窗](docs/screenshots/publish-dialog.png)。
 
 ## 5. 界面速览
 
