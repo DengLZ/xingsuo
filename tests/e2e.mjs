@@ -83,7 +83,7 @@ try {
   await page.locator(".rail-step", { hasText: "需求" }).click();
   await page.waitForSelector(".requirements-card", { timeout: 10000 });
   await page.waitForTimeout(1200);
-  check("需求页展示完整功能需求与专家评审", (await page.locator(".feature-row").count()) === 7 && (await page.locator(".feature-row.included").count()) === 5 && (await page.locator(".expert-review").count()) === 1);
+  check("需求页按类折叠并展示可调整需求与专家评审", (await page.locator(".feature-row").count()) === 7 && (await page.locator(".feature-row.included").count()) === 5 && (await page.locator(".req-group").count()) === 3 && (await page.locator(".req-group[open]").count()) === 0 && (await page.locator("details.expert-review").count()) === 1 && (await page.locator("details.expert-review").getAttribute("open")) === null && (await page.locator(".analysis-card").count()) === 0 && (await page.locator(".question-card").count()) === 0 && (await page.locator(".discover-aside").count()) === 0);
   await shot("requirements-list");
   await page.locator(".rail-step", { hasText: "原型" }).click();
   await page.waitForSelector(".plan-grid", { timeout: 10000 });

@@ -73,6 +73,8 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
   const assumptionConditions = (analysis?.conditions ?? []).filter((c) => c.status === "assumption").length;
   const totalConditions = analysis?.conditions.length ?? 0;
   const progressPct = requiredQuestions.length ? Math.round((answeredRequired / requiredQuestions.length) * 100) : 0;
+  // Once requirements exist this page becomes a compact editor, not the full discovery report.
+  const hasRequirements = state.features.length > 0;
 
   const setAnswer = (q: Question, value: AnswerValue) => {
     setDrafts((prev) => ({ ...prev, [q.key]: value }));
@@ -165,16 +167,16 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
       <header className="pw-head">
         <div className="pw-head-main">
           <div className="ui-kicker"><span className="ui-kicker-dot" /> 01 / 需求 · REQUIREMENTS</div>
-          <h1>把要做什么，<em className="font-display italic">理清楚。</em></h1>
-          <p>这一页聚焦「功能需求」：基于你的想法、问答与前期沟通，形成一份你可以继续修改的完整需求列表；专家会从专业角度指出哪些合理、哪些该收敛。色调、布局等前端设计请到「原型」页调整。</p>
+          <h1>{hasRequirements ? <>需要改什么，<em className="font-display italic">直接点开。</em></> : <>把要做什么，<em className="font-display italic">理清楚。</em></>}</h1>
+          <p>{hasRequirements ? "按类别折叠展示功能需求。点开一类就能改文字、优先级、首版范围或增删；保存后专家会重新评审。色调与布局请到原型页调整。" : "先通过问答补全关键信息。信息齐备后会生成一份可继续修改的功能需求清单，并由专家逐条判断是否合理、有没有更优解。"}</p>
         </div>
         <div className="pw-head-side hidden xl:flex">
-          <div className="pw-head-stat"><span>当前阶段</span><strong>需求澄清</strong></div>
+          <div className="pw-head-stat"><span>{hasRequirements ? "操作" : "当前阶段"}</span><strong>{hasRequirements ? "调整需求" : "需求澄清"}</strong></div>
           <div className="pw-head-stat"><span>方案版本</span><strong>v{Math.max(1, project.planVersion || 0)}</strong></div>
         </div>
       </header>
 
-      <div className="discover-grid">
+      <div className={`discover-grid ${hasRequirements ? "requirements-mode" : ""}`}>
         <div className="discover-main">
           {/* User prompt */}
           <section className="d-card prompt-bubble">
@@ -192,6 +194,8 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
             <RequirementsEditor state={state} act={act} refresh={refresh} />
           )}
 
+          {!hasRequirements && (
+            <>
           {/* Analysis */}
           {analysis && (
             <section className="d-card analysis-card">
@@ -406,9 +410,11 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
               </div>
             </div>
           </section>
+            </>
+          )}
         </div>
 
-        {/* Right sticky summary */}
+        {!hasRequirements && (
         <aside className="discover-aside">
           <div className="progress-card">
             <div className="flex items-center justify-between mb-4">
@@ -455,6 +461,7 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
             </div>
           </div>
         </aside>
+        )}
       </div>
 
       {/* Bottom action bar */}
@@ -471,9 +478,11 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-none">
-          <button type="button" className="ui-btn ui-btn-outline" onClick={() => void handleSave()} disabled={saving || generating || !dirty}>
-            {saving ? <LoaderCircle size={15} className="ui-spinner" /> : <Save size={15} />} {saving ? "保存中…" : dirty ? "保存回答" : "已保存"}
-          </button>
+          {!hasRequirements && (
+            <button type="button" className="ui-btn ui-btn-outline" onClick={() => void handleSave()} disabled={saving || generating || !dirty}>
+              {saving ? <LoaderCircle size={15} className="ui-spinner" /> : <Save size={15} />} {saving ? "保存中…" : dirty ? "保存回答" : "已保存"}
+            </button>
+          )}
           {state.features.length > 0 ? (
             <button type="button" className="ui-btn ui-btn-accent" onClick={() => onGenerated(project.planVersion)} disabled={saving || generating || dirty}>
               去原型页调整视觉 <ArrowRight size={16} />
