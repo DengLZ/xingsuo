@@ -1,5 +1,5 @@
-import type { Analysis, Blueprint, Feature, NecessaryCondition, Priority, Project, ProtoBlock, Question, UserFlow, WorkItem } from "../types";
-import { newId, parseJson, truncate } from "../utils";
+import type { Analysis, Blueprint, Feature, NecessaryCondition, Priority, Project, ProtoBlock, Question, RequirementReview, RequirementReviewItem, RequirementVerdict, UserFlow, WorkItem } from "../types";
+import { formatAnswer, newId, parseJson, truncate } from "../utils";
 import { resolveAIConfig, type ResolvedAIConfig } from "./config";
 import { completeChat } from "./providers";
 import { chatMessages, discoverMessages, extractHtmlDocument, extractJsonObject, htmlBuildMessages, htmlReviseMessages, planMessages, revisePlanMessages } from "./prompts";
@@ -279,6 +279,101 @@ export async function runRefineRequest(input: RefineRequestInput): Promise<strin
   const cleaned = text.trim().replace(/^["“]|["”]$/g, "").replace(/^```[\s\S]*?\n/, "").trim();
   if (!cleaned) throw new Error("AI 没有返回整理后的描述，请重试。");
   return cleaned.slice(0, 300);
+}
+
+const REVIEW_VERDICTS: RequirementVerdict[] = ["reasonable", "needs_adjustment", "risky"];
+
+function demoRequirementReview(features: Feature[]): RequirementReview {
+  const included = features.filter((f) => f.included);
+  const items: RequirementReviewItem[] = features.map((f) => {
+    const t = f.title;
+    if (/上传|附件|文档|图片|视频|导入/.test(t)) {
+      return { requirement: t, verdict: "needs_adjustment", reason: "当前交付边界是单文件前端，数据保存在浏览器 localStorage；直接存储大文件或复杂导入会受容量、格式解析与浏览器兼容性限制。", suggestion: "首版先支持文本、链接或小体量 JSON；文件解析与云存储明确放到后续版本。" };
+    }
+    if (/权限|角色|登录|账号|注册|多人|协作|支付|实时|通知|消息/.test(t)) {
+      return { requirement: t, verdict: "needs_adjustment", reason: "这类能力依赖账号体系或后端服务，超出“免登录、单页、本地保存”的首版约束；勉强做容易变成无法验收的假功能。", suggestion: "先服务单个使用者的完整闭环；账号/协作作为下一阶段，并同步规划后端与数据迁移。" };
+    }
+    if (/AI|智能|自动|推荐|生成/.test(t)) {
+      return { requirement: t, verdict: "needs_adjustment", reason: "如果没有清晰规则与失败回退，智能能力难以验证，容易成为不透明的黑箱。", suggestion: "先做可解释的规则版（少量可手工校正），确认价值后再接入模型。" };
+    }
+    if (/导出|导入/.test(t)) {
+      return { requirement: t, verdict: "reasonable", reason: "导出能降低数据被锁死的风险，实现成本也相对独立；放在核心闭环之后更合适。", suggestion: "按当前优先级作为 P1/P2 的增强项，保留入口即可。" };
+    }
+    if (/统计|图表|概览|目标|预算|分析/.test(t)) {
+      return { requirement: t, verdict: "reasonable", reason: "总览能把数据变成反馈，适合作为体验层增强；但要避免为了图表堆砌无关指标。", suggestion: "只保留能指导下一步行动的 2–4 个核心指标，不必追求大屏。" };
+    }
+    if (/搜索|筛选|分类|标签/.test(t)) {
+      return { requirement: t, verdict: "reasonable", reason: "当内容逐步积累时，检索和筛选能显著降低找东西的成本；首版可先做关键词与最关键的一个筛选维度。", suggestion: "等核心数据能持续录入后再加复杂筛选，避免空数据时入口显得多余。" };
+    }
+    if (/删除|编辑|新增|新建|记录|添加/.test(t)) {
+      return { requirement: t, verdict: "reasonable", reason: "这是数据完整生命周期的基础，不应当为了简洁砍掉。", suggestion: "保留，并为破坏性操作加确认或可撤销反馈。" };
+    }
+    return { requirement: t, verdict: "reasonable", reason: f.priority === "P0" ? "它支撑首版的核心价值闭环，范围聚焦，建议保留。" : "作为增强项可以保留，但需要可观察的验收标准，避免变成摆设。", suggestion: f.included ? undefined : "当前不进入首版也可以；用真实使用频率决定何时加入。" };
+  });
+  const risky = items.filter((i) => i.verdict !== "reasonable");
+  let summary = "整体需求与首版目标基本一致：核心数据的增删改与关键视图构成闭环，增强项也没有抢夺主线。建议保持“核心先跑通，增强后置”的顺序，不必为了显得完整而堆功能。";
+  if (included.length > 7) summary = `当前进入首版的需求有 ${included.length} 项，范围偏大。首版应优先保证核心闭环可用，建议把增强项后置（例如先保留 P0/P1 的主路径，把导出、统计等留到下一轮）；否则每项都只做到 60 分，体验反而下降。`;
+  if (risky.length > 0) summary = `本次评审发现 ${risky.length} 项需求需要先收敛或换一种更轻的做法：${risky.map((i) => i.requirement).join("、")}。它们不是“不能做”，而是以当前单页、本地存储的交付方式，投入产出比不够稳定，建议先缩小范围。`;
+  const alternatives = Array.from(new Set(items.map((i) => i.suggestion).filter((s): s is string => !!s))).slice(0, 4);
+  return {
+    summary,
+    verdict: risky.length > 0 ? "needs_adjustment" : "reasonable",
+    principles: [
+      "先保证核心操作闭环，再投入增强项；不为“看起来完整”堆功能。",
+      "每项需求都要能用 1–2 个可观察的结果验收，而不是停在口号。",
+      "超出单页与 localStorage 约束的重能力（账号、协作、支付、云存储）先记录，不混进首版。",
+    ],
+    items,
+    alternatives,
+    reviewedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeRequirementReview(raw: unknown, features: Feature[]): RequirementReview {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(o.items) ? o.items : [];
+  const items: RequirementReviewItem[] = rawItems.slice(0, 20).map((x) => {
+    const it = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    return {
+      requirement: asString(it.requirement || it.title || it.feature).slice(0, 100) || "未命名需求",
+      verdict: (REVIEW_VERDICTS.includes(it.verdict as RequirementVerdict) ? it.verdict : "reasonable") as RequirementVerdict,
+      reason: asString(it.reason || it.why).slice(0, 500) || "建议结合首版目标进一步验收。",
+      suggestion: asString(it.suggestion || it.alternative || it.better).slice(0, 400) || undefined,
+    };
+  });
+  if (!items.length) throw new Error("专家评审没有返回逐条评估结果，请重试。");
+  // Ensure every feature has at least a fallback row even if the model omitted one.
+  for (const f of features) {
+    if (!items.some((it) => it.requirement === f.title || it.requirement.includes(f.title) || f.title.includes(it.requirement))) {
+      items.push({ requirement: f.title, verdict: "reasonable", reason: "模型未单独点评这一项；从首版范围看可以保留，但仍需按验收标准逐条验证。", suggestion: f.included ? undefined : "如资源有限可继续后置。" });
+    }
+  }
+  const verdict = REVIEW_VERDICTS.includes(o.verdict as RequirementVerdict) ? (o.verdict as RequirementVerdict) : (items.some((i) => i.verdict !== "reasonable") ? "needs_adjustment" : "reasonable");
+  return {
+    summary: asString(o.summary).slice(0, 900) || "专家已对当前需求逐项给出评估。",
+    verdict,
+    principles: asStringArray(o.principles).slice(0, 6),
+    items,
+    alternatives: asStringArray(o.alternatives || o.alternativeSuggestions).slice(0, 5),
+    reviewedAt: new Date().toISOString(),
+  };
+}
+
+/** Professionally critique the functional requirements: is each one sensible, and is there a lighter/better alternative? */
+export async function runRequirementReview(project: Project, questions: Question[], features: Feature[], notes: string[] = []): Promise<RequirementReview> {
+  const cfg = resolveAIConfig();
+  if (cfg.provider === "demo") return demoRequirementReview(features);
+  const qa = questions.map((q) => `- ${q.question} → ${formatAnswer(q.answer) || "（未回答）"}`).join("\n");
+  const reqs = features.map((f, i) => `${i + 1}. [${f.priority}${f.included ? " · 首版" : " · 后续"}] ${f.title}：${f.description}`).join("\n");
+  const system = `你是「形所 MORPH」的资深产品负责人，必须站在专业者立场辩证地评审用户的需求，而不是一味附和。\n当前交付约束：单文件前端应用、浏览器 localStorage、无独立后端/账号/支付；首版应该聚焦一个可验证的核心闭环。\n请逐条判断需求是否合理、是否过度设计、是否与用户目标冲突，并给出更小、更具体、更可验收的替代方案。用户已经提供的信息要充分尊重，不要把必需的 P0 核心砍掉；也不要为了“高级”新增用户没提出的能力。\n只输出合法 JSON（不要 Markdown）：{\"summary\":\"整体评价 2–4 句\",\"verdict\":\"reasonable|needs_adjustment|risky\",\"principles\":[\"3–5 条评审原则\"],\"items\":[{\"requirement\":\"对应需求标题\",\"verdict\":\"reasonable|needs_adjustment|risky\",\"reason\":\"为什么\",\"suggestion\":\"更好的解决方案（没有可省略）\"}],\"alternatives\":[\"2–4 条整体建议\"]}\n规则：items 要覆盖每一条功能需求（用功能标题作为 requirement）；suggestion 必须具体可执行，不能只说“优化体验”；中文、克制、直接。`;
+  const user = `原始需求：${project.prompt}\n\n需求问答：\n${qa}\n\n补充沟通：\n${notes.length ? notes.join("\n") : "（无）"}\n\n当前功能需求：\n${reqs}\n\n请评审。`;
+  const text = await completeChat(cfg, [{ role: "system", content: system }, { role: "user", content: user }], {
+    maxTokens: cfg.provider === "harness" ? 9000 : 5000,
+    temperature: 0.3,
+    timeoutMs: 180000,
+    ...(cfg.provider === "harness" ? { reasoningEffort: "low" } : {}),
+  });
+  return normalizeRequirementReview(extractJsonObject(text), features);
 }
 
 export interface GenerateHtmlInput {

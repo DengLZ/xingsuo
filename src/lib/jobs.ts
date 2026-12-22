@@ -39,17 +39,21 @@ export function startInitialBuild(projectId: string): Job {
   if (!included.length) throw new BuildStartError("至少需要保留一项功能才能开始构建。");
   const pending = listWorkItems(projectId).filter((i) => i.status === "in_progress" && !i.revisionId);
   for (const it of pending) updateWorkItem(it.id, { status: "open" });
+  const previous = project.currentRevisionId ? getRevision(project.currentRevisionId) : null;
+  const isPlanRebuild = !!previous && previous.status === "ready";
   const rev = createRevision({
     projectId,
-    label: "首个可用版本",
-    summary: `基于已确认的方案蓝图，交付 ${included.length} 项功能的完整首版。`,
+    label: isPlanRebuild ? "方案调整 · 重新生成" : "首个可用版本",
+    summary: isPlanRebuild
+      ? `根据你调整后的功能需求与原型设计，重新生成 ${included.length} 项功能的完整版本。`
+      : `基于已确认的方案蓝图，交付 ${included.length} 项功能的完整首版。`,
     status: "building",
-    source: "initial",
-    parentRevisionId: null,
+    source: isPlanRebuild ? "iteration" : "initial",
+    parentRevisionId: isPlanRebuild ? previous.id : null,
   });
   const job = createJob({ projectId, revisionId: rev.id, kind: "initial" });
   updateProject(projectId, { stage: "building" });
-  addEvent(projectId, "build_started", `开始构建 v${rev.version}`, `首个可用版本 · ${included.length} 项已确认功能`);
+  addEvent(projectId, "build_started", isPlanRebuild ? `按调整后的方案重新生成 v${rev.version}` : `开始构建 v${rev.version}`, `${included.length} 项已确认功能`);
   void executeJob(job.id);
   return job;
 }

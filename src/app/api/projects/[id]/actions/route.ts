@@ -4,9 +4,9 @@ import {
   getRevision, listMessages, replaceFeatures, saveAnswers, updateProject, updateWorkItem,
   createWorkItem, getWorkItem, activateRevision, updateRevision, setAppState, touchProject,
 } from "@/lib/store";
-import type { Feature, InlineEditOp, Priority, WorkItem, WorkItemStatus, WorkItemType } from "@/lib/types";
+import type { DesignDirection, Feature, InlineEditOp, Priority, WorkItem, WorkItemStatus, WorkItemType } from "@/lib/types";
 import { answerFilled, newId, nowIso, truncate } from "@/lib/utils";
-import { runChat, runPlan, runRevisePlan, runRefineRequest, DemoPatchError } from "@/lib/ai";
+import { runChat, runPlan, runRevisePlan, runRefineRequest, runRequirementReview, DemoPatchError } from "@/lib/ai";
 import { BuildStartError, applyInlineEdits, startInitialBuild, startIterationJob } from "@/lib/jobs";
 import { mergeRuntimeQA, type RuntimeReport } from "@/lib/qa";
 
@@ -74,6 +74,21 @@ function rejectWhileBuilding(id: string) {
   if (getActiveJob(id)) throw new ActionError("当前正在构建新版本，请等待完成后再操作。", 409);
 }
 
+/** A changed requirement list invalidates the previous expert review so it can be re-run. */
+function invalidateExpertReview(id: string): void {
+  const fresh = getProject(id);
+  if (fresh?.analysis?.expertReview) {
+    updateProject(id, { analysis: { ...fresh.analysis, expertReview: null } });
+  }
+}
+
+function normalizeHexColor(input: string): string | null {
+  const raw = input.trim();
+  const short = raw.match(/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/);
+  const hex = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : raw;
+  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : null;
+}
+
 export async function POST(req: NextRequest, ctx: Params) {
   const { id } = await ctx.params;
   let body: Record<string, unknown>;
@@ -89,9 +104,9 @@ export async function POST(req: NextRequest, ctx: Params) {
     switch (type) {
       case "save_answers": {
         rejectWhileBuilding(id);
-        if (project.stage !== "discover") throw new ActionError("需求澄清已结束；如需补充，请直接发起新的迭代意见。");
         const answers = (body.answers && typeof body.answers === "object" ? body.answers : {}) as Record<string, unknown>;
         const questions = saveAnswers(id, answers);
+        invalidateExpertReview(id);
         const answered = questions.filter((q) => answerFilled(q.answer)).length;
         addEvent(id, "answers_updated", "更新需求回答", `${answered}/${questions.length} 个问题已填写`);
         return NextResponse.json({ questions, analysis: getProject(id)?.analysis ?? null });
@@ -155,13 +170,13 @@ export async function POST(req: NextRequest, ctx: Params) {
           planApprovedAt: null,
           stage: "blueprint",
         });
+        invalidateExpertReview(id);
         addEvent(id, "plan_generated", `生成原型与功能方案 v${planVersion}`, `${result.blueprint.screens.length} 个关键界面 · ${cleanFeatures.length} 项功能`);
         return NextResponse.json({ blueprint: result.blueprint, features: cleanFeatures, planVersion, projectName: result.projectName, accent: result.accent });
       }
 
       case "revise_plan": {
         rejectWhileBuilding(id);
-        if (project.planApprovedAt) throw new ActionError("方案已经确认并进入构建，不能直接重写；请到交付预览页批注，或联系管理员重置方案。");
         if (!project.blueprint) throw new ActionError("当前还没有可调整的方案，请先生成方案。");
         const feedback = typeof body.feedback === "string" ? body.feedback.trim() : "";
         if (feedback.length < 2) throw new ActionError("请用一句话说明想调整的地方，例如「色调更沉稳一些」或「增加导出功能」。");
@@ -189,17 +204,74 @@ export async function POST(req: NextRequest, ctx: Params) {
           planVersion,
         });
         const noteText = result.notes.length ? result.notes.join("；") : truncate(feedback, 40);
+        invalidateExpertReview(id);
         addEvent(id, "plan_revised", `方案调整至 v${planVersion}`, noteText);
         return NextResponse.json({ changed: true, blueprint: result.blueprint, features: cleanFeatures, planVersion, notes: result.notes, message: `方案已更新为 v${planVersion}：${noteText}` });
       }
 
       case "update_features": {
         rejectWhileBuilding(id);
-        if (project.planApprovedAt) throw new ActionError("方案已确认，不能再直接改功能清单；请在交付页提出修改意见进入迭代。");
         const features = parseFeatures(body.features);
         const saved = replaceFeatures(id, features);
+        invalidateExpertReview(id);
+        addEvent(id, "requirements_updated", "更新功能需求清单", `${saved.length} 项需求 · ${saved.filter((f) => f.included).length} 项进入首版`);
         touchProject(id);
         return NextResponse.json({ features: saved });
+      }
+
+      case "update_design": {
+        rejectWhileBuilding(id);
+        if (!project.blueprint) throw new ActionError("还没有可调整的原型设计，请先生成方案。");
+        const raw = (body.design && typeof body.design === "object" ? body.design : {}) as Record<string, unknown>;
+        const current = project.blueprint.design;
+        const rawPalette = Array.isArray(raw.palette) ? raw.palette : current.palette;
+        if (rawPalette.length < 2 || rawPalette.length > 8) throw new ActionError("配色需要保留 2–8 个颜色。");
+        const palette = rawPalette.map((entry, i) => {
+          const x = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+          const hex = normalizeHexColor(typeof x.hex === "string" ? x.hex : "");
+          if (!hex) throw new ActionError(`第 ${i + 1} 个颜色需要是有效的十六进制颜色（例如 #6D56C9）。`);
+          return {
+            name: (typeof x.name === "string" && x.name.trim() ? x.name.trim() : current.palette[i]?.name || `颜色 ${i + 1}`).slice(0, 24),
+            hex,
+            role: (typeof x.role === "string" && x.role.trim() ? x.role.trim() : current.palette[i]?.role || "辅助色").slice(0, 60),
+          };
+        });
+        const textField = (key: "mood" | "typography" | "layout" | "signature", max: number) => {
+          const value = typeof raw[key] === "string" ? (raw[key] as string).trim() : current[key];
+          if (!value) throw new ActionError("设计方向不能为空。");
+          return value.slice(0, max);
+        };
+        const design: DesignDirection = {
+          ...current,
+          palette,
+          mood: textField("mood", 100),
+          typography: textField("typography", 400),
+          layout: textField("layout", 400),
+          signature: textField("signature", 200),
+        };
+        const concept = typeof body.concept === "string" ? body.concept.trim().slice(0, 600) : project.blueprint.concept;
+        if (!concept) throw new ActionError("产品概念不能为空。");
+        const nextBlueprint = { ...project.blueprint, concept, design };
+        const primary = palette.find((p) => p.name.includes("主色") || p.role.includes("按钮"));
+        updateProject(id, { blueprint: nextBlueprint, accent: primary?.hex ?? project.accent });
+        addEvent(id, "design_updated", "调整原型视觉方向", `${design.mood} · ${design.layout}`.slice(0, 120));
+        touchProject(id);
+        return NextResponse.json({ blueprint: nextBlueprint });
+      }
+
+      case "review_requirements": {
+        rejectWhileBuilding(id);
+        const reviewFeatures = getFeatures(id);
+        if (!reviewFeatures.length) throw new ActionError("还没有功能需求清单，请先生成方案。");
+        try {
+          const review = await runRequirementReview(project, getQuestions(id), reviewFeatures, listMessages(id).filter((m) => m.role === "user").map((m) => m.content));
+          const fresh = getProject(id);
+          if (fresh?.analysis) updateProject(id, { analysis: { ...fresh.analysis, expertReview: review } });
+          addEvent(id, "requirements_reviewed", "专家评审功能需求", review.verdict === "reasonable" ? "整体合理，建议保持范围" : "发现需要收敛或替换的需求");
+          return NextResponse.json({ review });
+        } catch (err) {
+          throw new ActionError(`专业评审失败：${err instanceof Error ? err.message : "请稍后再试"}`, 502);
+        }
       }
 
       case "approve_plan": {

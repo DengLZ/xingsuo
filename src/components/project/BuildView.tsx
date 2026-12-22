@@ -56,8 +56,8 @@ export function BuildView({ job, state, engineName, exitLabel, onExit }: Props) 
     <div className="pw-view build-view">
       <header className="pw-head">
         <div className="pw-head-main">
-          <div className="ui-kicker"><span className="ui-kicker-dot" /> 03 / 工程化构建 · BUILD &amp; SELF-CHECK</div>
-          <h1>{failed ? <>这次构建<em className="font-display italic">没有完成。</em></> : done ? <>版本已<em className="font-display italic">准备就绪。</em></> : <>正在把方案，<em className="font-display italic">变成应用。</em></>}</h1>
+          <div className="ui-kicker"><span className="ui-kicker-dot" /> 自动生成中 · BUILDING &amp; AUTO-CHECK</div>
+          <h1>{failed ? <>这次生成<em className="font-display italic">没有完成。</em></> : done ? <>版本已<em className="font-display italic">准备就绪。</em></> : <>正在把方案，<em className="font-display italic">变成应用。</em></>}</h1>
           <p>需求澄清与方案确认已经完成，现在按工程化方式实施：先拆解实现任务，再编写界面与真实交互、接入数据持久化，最后执行静态与运行时自检并写入版本记录。整个过程实时记录在构建日志里。</p>
         </div>
         <div className="pw-head-side hidden xl:flex">

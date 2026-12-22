@@ -8,6 +8,7 @@ import {
 import { useToast } from "@/components/providers";
 import type { ProjectState, Question } from "@/lib/types";
 import { answerFilled } from "@/lib/utils";
+import { RequirementsEditor } from "./RequirementsEditor";
 
 type AnswerValue = string | string[];
 type Drafts = Record<string, AnswerValue>;
@@ -163,9 +164,9 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
     <div className="pw-view">
       <header className="pw-head">
         <div className="pw-head-main">
-          <div className="ui-kicker"><span className="ui-kicker-dot" /> 01 / 需求洞察 · DISCOVER</div>
-          <h1>先把问题问对，<em className="font-display italic">再动手。</em></h1>
-          <p>我会先拆解这件事需要完成哪些任务、还缺哪些必要条件，然后只问你真正影响方案的问题。必要信息齐备后，才会进入原型与工程化阶段。</p>
+          <div className="ui-kicker"><span className="ui-kicker-dot" /> 01 / 需求 · REQUIREMENTS</div>
+          <h1>把要做什么，<em className="font-display italic">理清楚。</em></h1>
+          <p>这一页聚焦「功能需求」：基于你的想法、问答与前期沟通，形成一份你可以继续修改的完整需求列表；专家会从专业角度指出哪些合理、哪些该收敛。色调、布局等前端设计请到「原型」页调整。</p>
         </div>
         <div className="pw-head-side hidden xl:flex">
           <div className="pw-head-stat"><span>当前阶段</span><strong>需求澄清</strong></div>
@@ -186,6 +187,10 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
               <p className="text-[15px] leading-[1.8] font-medium text-ink whitespace-pre-wrap break-words">{project.prompt}</p>
             </div>
           </section>
+
+          {state.features.length > 0 && (
+            <RequirementsEditor state={state} act={act} refresh={refresh} />
+          )}
 
           {/* Analysis */}
           {analysis && (
@@ -458,10 +463,10 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
           <span className={`gen-status-dot ${allRequired ? "ready" : ""}`} />
           <div>
             <div className="text-[13px] font-bold">
-              {generating ? genThoughts[genThought] : allRequired ? "必要信息已齐备，可以生成原型与功能清单" : `还有 ${Math.max(0, requiredQuestions.length - answeredRequired)} 个必要问题待回答`}
+              {generating ? genThoughts[genThought] : allRequired ? (state.features.length > 0 ? "需求清单可以继续修改，或前往原型页调整视觉" : "必要信息已齐备，可以生成完整需求与原型") : `还有 ${Math.max(0, requiredQuestions.length - answeredRequired)} 个必要问题待回答`}
             </div>
             <div className="text-[11.5px] text-muted mt-0.5">
-              {generating ? (state.activeJob ? "AI 正在工作…" : "原型设计 → 功能梳理（P0 / P1 / P2）→ 由你确认后才开始构建") : dirty ? "有未保存的回答修改，保存后会同步更新必要条件清单" : "接下来会产出可确认的原型设计、视觉方向与分级功能清单；确认后才开始写代码。"}
+              {generating ? (state.activeJob ? "AI 正在工作…" : "正在整理功能需求、原型设计与分级清单") : dirty ? "有未保存的回答修改，保存后会同步更新必要条件与专业评审" : state.features.length > 0 ? "需求可以随时修改；保存后专家评审会更新，新的需求会在下一版原型与应用中生效" : "接下来会产出完整功能需求、专业评审与可调整的原型设计；确认后才开始生成应用。"}
             </div>
           </div>
         </div>
@@ -469,9 +474,15 @@ export function DiscoverView({ state, act, refresh, onGenerated }: Props) {
           <button type="button" className="ui-btn ui-btn-outline" onClick={() => void handleSave()} disabled={saving || generating || !dirty}>
             {saving ? <LoaderCircle size={15} className="ui-spinner" /> : <Save size={15} />} {saving ? "保存中…" : dirty ? "保存回答" : "已保存"}
           </button>
-          <button type="button" className="ui-btn ui-btn-accent" onClick={() => void handleGenerate()} disabled={!allRequired || saving || generating}>
-            {generating ? <><LoaderCircle size={16} className="ui-spinner" /> 正在设计原型与功能…</> : <>生成原型与功能清单 <ArrowRight size={16} /></>}
-          </button>
+          {state.features.length > 0 ? (
+            <button type="button" className="ui-btn ui-btn-accent" onClick={() => onGenerated(project.planVersion)} disabled={saving || generating || dirty}>
+              去原型页调整视觉 <ArrowRight size={16} />
+            </button>
+          ) : (
+            <button type="button" className="ui-btn ui-btn-accent" onClick={() => void handleGenerate()} disabled={!allRequired || saving || generating}>
+              {generating ? <><LoaderCircle size={16} className="ui-spinner" /> 正在设计原型与功能…</> : <>生成需求与原型方案 <ArrowRight size={16} /></>}
+            </button>
+          )}
         </div>
       </div>
       <div className="text-center text-[10.5px] text-muted-2 mt-4 pb-2">{project.name} · 需求洞察 · {currentYear}</div>

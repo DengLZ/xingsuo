@@ -9,7 +9,7 @@ import { SettingsDialog } from "@/components/SettingsDialog";
 import { PublishDialog } from "@/components/PublishDialog";
 import { api } from "@/lib/client";
 import type { Job, ProjectState, SettingsInfo } from "@/lib/types";
-import { BlueprintView } from "./BlueprintView";
+import { PrototypeView } from "./PrototypeView";
 import { BuildView } from "./BuildView";
 import { DiscoverView } from "./DiscoverView";
 import { ProjectRail, type ViewKey } from "./ProjectRail";
@@ -257,7 +257,7 @@ export function ProjectWorkspace({ projectId }: Props) {
       <main className="pw-main">
         {view === "discover" && <DiscoverView state={state} act={act} refresh={refresh} onGenerated={() => setView("blueprint")} />}
         {view === "blueprint" && (
-          <BlueprintView
+          <PrototypeView
             state={state}
             act={act}
             refresh={refresh}
@@ -266,6 +266,7 @@ export function ProjectWorkspace({ projectId }: Props) {
               setRequestedRevisionId(null);
               setView(state.project.stage === "building" && state.activeJob ? "building" : state.project.currentRevisionId ? "showcase" : "blueprint");
             }}
+            onOpenRequirements={() => setView("discover")}
             building={actionBusy || state.project.stage === "building"}
           />
         )}

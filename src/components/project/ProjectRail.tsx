@@ -35,11 +35,12 @@ export function ProjectRail({ state, view, settings, onNavigate, onOpenSettings 
   const hasRevision = !!project.currentRevisionId;
   const isDemo = !settings || settings.provider === "demo";
 
+  // Three editable user-facing stages. Generation/self-check happens in the background
+  // and is intentionally not a standalone step/nav entry.
   const flow: FlowItem[] = [
-    { key: "discover", step: "01", label: "需求洞察", sub: "拆解 · 必要条件 · 澄清", icon: ScanSearch, unlocked: true, done: stage !== "discover", locked: false },
-    { key: "blueprint", step: "02", label: "原型方案", sub: "原型 · 功能清单确认", icon: PenTool, unlocked: hasBlueprint, done: !!project.planApprovedAt && (stage === "building" || stage === "showcase"), locked: !hasBlueprint },
-    { key: "building", step: "03", label: "构建自检", sub: "工程化实施与验证", icon: Hammer, unlocked: view === "building", done: hasRevision, locked: !hasRevision && view !== "building" },
-    { key: "showcase", step: "04", label: "交付预览", sub: "预览 · 批注 · 直接编辑", icon: MonitorPlay, unlocked: hasRevision, done: stage === "showcase" && hasRevision, locked: !hasRevision },
+    { key: "discover", step: "01", label: "需求", sub: "功能需求 · 专家评审", icon: ScanSearch, unlocked: true, done: stage !== "discover", locked: false },
+    { key: "blueprint", step: "02", label: "原型", sub: "色调 · 布局 · 前端体验", icon: PenTool, unlocked: hasBlueprint, done: !!project.planApprovedAt && (stage === "building" || stage === "showcase"), locked: !hasBlueprint },
+    { key: "showcase", step: "03", label: "交付预览", sub: "全屏体验 · 批注 · 文字调整", icon: MonitorPlay, unlocked: hasRevision, done: stage === "showcase" && hasRevision, locked: !hasRevision },
   ];
 
   const workbenchUnlocked = hasBlueprint || state.items.length > 0 || state.revisions.length > 0;
@@ -51,7 +52,7 @@ export function ProjectRail({ state, view, settings, onNavigate, onOpenSettings 
     const canClick = item.key === "discover" || item.key === "showcase" || item.key === "blueprint" ? item.unlocked : item.key === "workbench" ? workbenchUnlocked : false;
     if (mobile) {
       return (
-        <button key={item.key} type="button" className={`pw-mobile-tab ${active ? "active" : ""}`} disabled={!item.unlocked || item.key === "building"} onClick={() => canClick && onNavigate(item.key)}>
+        <button key={item.key} type="button" className={`pw-mobile-tab ${active ? "active" : ""}`} disabled={!item.unlocked} onClick={() => canClick && onNavigate(item.key)}>
           {item.done && !active ? <Check size={12} /> : item.locked ? <LockKeyhole size={11} /> : <Icon size={13} />}
           <span>{item.label}</span>
         </button>
@@ -67,7 +68,7 @@ export function ProjectRail({ state, view, settings, onNavigate, onOpenSettings 
         title={item.locked ? (item.key === "building" ? "开始构建后进入构建现场" : item.key === "showcase" ? "完成首次构建后可预览" : item.key === "blueprint" ? "先完成需求澄清并生成方案" : undefined) : undefined}
       >
         <span className="rail-step-rail">
-          <span className="rail-step-dot">{active ? <Icon size={15} /> : item.done && item.key !== "building" ? <Check size={14} strokeWidth={2.8} /> : item.locked ? <LockKeyhole size={12} /> : item.key === "building" && hasRevision ? <Check size={14} strokeWidth={2.8} /> : <span>{item.step}</span>}</span>
+          <span className="rail-step-dot">{active ? <Icon size={15} /> : item.done ? <Check size={14} strokeWidth={2.8} /> : item.locked ? <LockKeyhole size={12} /> : <span>{item.step}</span>}</span>
           {item.key !== "showcase" && <span className="rail-step-line" />}
         </span>
         <span className="rail-step-text">

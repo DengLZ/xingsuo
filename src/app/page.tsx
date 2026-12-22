@@ -373,10 +373,10 @@ export default function DashboardPage() {
             </div>
             <div className="flow-strip">
               {[
-                { n: "01", title: "任务分析与澄清", desc: "拆解任务 → 识别必要条件 → 只问真正影响方案的问题，获取完必要信息才继续。" },
-                { n: "02", title: "原型与功能确认", desc: "原型设计 → 功能分级清单（P0/P1/P2）→ 你确认或提调整，确认后才开始构建。" },
-                { n: "03", title: "工程化构建与自检", desc: "AI 编写真实可用的应用 → 静态 + 浏览器运行时自检 → 版本化交付，附构建日志。" },
-                { n: "04", title: "预览批注与持续迭代", desc: "在预览中点选批注或直接改文字；工作台统一管理修改、缺陷、新功能与历史版本。" },
+                { n: "01", title: "需求 · 功能与专家评审", desc: "问答和沟通形成完整的可编辑功能需求清单；从专业视角辩证：是否合理、能不能换更轻的方案。" },
+                { n: "02", title: "原型 · 色调与布局", desc: "专注前端：改色板、字体气质、布局与线框；可手动调整或让 AI 按意见改，保存后才生成应用。" },
+                { n: "03", title: "交付预览 · 全屏实操", desc: "点「全屏」像真实用户一样操作；演示数据是假的，但核心功能都能完整体验，并可直接批注/改文字。" },
+                { n: "04", title: "工作台 · 版本迭代", desc: "生成与自检在后台自动完成，不再占用独立页面；修改、缺陷、新功能与历史版本统一在这里管理。" },
               ].map((s) => (
                 <div className="flow-step" key={s.n}>
                   <span className="flow-step-num">{s.n}</span>
@@ -481,7 +481,7 @@ export default function DashboardPage() {
 
           <footer className="mt-16 pt-6 border-t border-line flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11.5px] text-muted-2">
             <span className="inline-flex items-center gap-2"><span className="w-5 h-5 rounded-md bg-[var(--accent)] text-white grid place-items-center"><Sparkles size={11} /></span> 形所 MORPH · 把想法，养成一个真正能用的产品。</span>
-            <span className="flex items-center gap-4"><span>需求澄清 → 方案确认 → 构建自检 → 批注迭代</span><button type="button" className="hover:text-ink transition-colors inline-flex items-center gap-1" onClick={() => setSettingsOpen(true)}><Settings2 size={12} /> AI 引擎设置</button></span>
+            <span className="flex items-center gap-4"><span>需求 → 原型 → 交付预览 → 工作台</span><button type="button" className="hover:text-ink transition-colors inline-flex items-center gap-1" onClick={() => setSettingsOpen(true)}><Settings2 size={12} /> AI 引擎设置</button></span>
           </footer>
         </main>
       </div>

@@ -35,6 +35,24 @@ export interface NecessaryCondition {
   questionKey?: string;
 }
 
+export type RequirementVerdict = "reasonable" | "needs_adjustment" | "risky";
+
+export interface RequirementReviewItem {
+  requirement: string;
+  verdict: RequirementVerdict;
+  reason: string;
+  suggestion?: string;
+}
+
+export interface RequirementReview {
+  summary: string;
+  verdict: RequirementVerdict;
+  principles: string[];
+  items: RequirementReviewItem[];
+  alternatives: string[];
+  reviewedAt: string;
+}
+
 export interface Analysis {
   appName: string;
   tagline: string;
@@ -44,6 +62,8 @@ export interface Analysis {
   tasks: AnalysisTask[];
   conditions: NecessaryCondition[];
   assumptions: string[];
+  /** Professional critique of the functional requirement list, produced after planning. */
+  expertReview?: RequirementReview | null;
 }
 
 export type QuestionType = "single" | "multi" | "text";
