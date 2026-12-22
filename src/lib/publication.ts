@@ -55,8 +55,16 @@ export function normalizeHost(host: string): string {
   return String(host || "").trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
 }
 
+export function getPublicPort(): string {
+  const raw = (process.env.MORPH_PUBLIC_PORT || "").trim();
+  return /^\d{1,5}$/.test(raw) ? raw : "";
+}
+
 export function publicUrl(host: string): string {
-  return `${getPublicScheme()}://${normalizeHost(host)}`;
+  const scheme = getPublicScheme();
+  const port = getPublicPort();
+  const defaultPort = (scheme === "http" && port === "80") || (scheme === "https" && port === "443");
+  return `${scheme}://${normalizeHost(host)}${port && !defaultPort ? `:${port}` : ""}`;
 }
 
 export function getPublicationByHost(host: string): Publication | null {

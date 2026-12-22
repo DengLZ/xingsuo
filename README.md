@@ -3,9 +3,9 @@
 > 一个类似 Atoms 的 AI 应用工坊：先拆解任务、追问必要条件，再确认原型与功能清单；确认后才工程化构建、自检并交付。不满意，直接在预览里批注或改文字，持续迭代成真正好用的产品。
 
 - **本地试玩地址**：<http://localhost:3000>（按下方步骤启动后访问）
-- **在线 Demo / 公开 GitHub**：仓库中尚未写入公开链接，因为当前环境没有部署平台与 GitHub 凭据。可直接填写链接的位置、部署步骤和验收清单见 [docs/SUBMISSION.md](docs/SUBMISSION.md)。
+- **在线 Demo（已部署）**：<http://xingsuo.ihaveagoodidea.vip:3000>；当前该域名 HTTP 请求被阿里云 ICP 备案系统拦截，可暂时使用裸机 IP <http://39.105.171.155:3000/>（详见 [docs/DEPLOY.md](docs/DEPLOY.md)）。公开 GitHub 链接仍待你自行推送。
 - **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎；可通过一个本机 DSH 插件直接**共用 DeepSeek Harness 的 AI 账号与当前默认模型**。
-- **公网在线体验（新增）**：预览工具栏「在线访问」可把当前项目发布为随机子域名 `<slug>-demo.ihaveagoodidea.vip`，通过阿里云 DNS API 自动幂等创建 CNAME；线上就是可操作的应用本身，迭代后自动跟随当前版本。填写阿里云 Key、部署并解析 `xingsuo.ihaveagoodidea.vip` 即可开通。
+- **公网在线体验（新增）**：预览工具栏「在线访问」可把当前项目发布为随机子域名 `<slug>-demo.ihaveagoodidea.vip`，通过阿里云 DNS API 自动幂等创建 CNAME；线上就是可操作的应用本身，迭代后自动跟随当前版本。填写阿里云 Key、部署并解析 `xingsuo.ihaveagoodidea.vip` 即可开通；本次部署已把端口设为 3000/HTTP（域名因未 ICP 备案目前被阿里云拦截，见部署文档）。
 
 ![首页](docs/screenshots/dashboard.png)
 
@@ -151,7 +151,7 @@ pnpm build && pnpm start
 **发布流程**
 
 1. 在弹窗第 2 步填写阿里云 **AccessKey ID / AccessKey Secret**，点击「保存并验证」。服务端会先用只读的 `DescribeDomainRecords` 验证 Key 对该域名的权限，通过后才把 Secret 加密保存（复用与 AI Key 相同的 AES-256-GCM）；接口只返回掩码。需要 RAM 用户具备 `AliyunDNSFullAccess` 权限。
-2. 点「生成随机地址并发布」。形所为项目生成 10 位随机字符串 `slug`，地址为 `https://<slug>-demo.ihaveagoodidea.vip/`，然后向阿里云 DNS（`alidns.aliyuncs.com`，2015-01-09 RPC，HMAC-SHA1 签名）执行 **幂等的 CNAME upsert**：
+2. 点「生成随机地址并发布」。形所为项目生成 10 位随机字符串 `slug`，地址为 `http://<slug>-demo.ihaveagoodidea.vip:3000/`（由 `MORPH_PUBLIC_SCHEME` / `MORPH_PUBLIC_PORT` 控制），然后向阿里云 DNS（`alidns.aliyuncs.com`，2015-01-09 RPC，HMAC-SHA1 签名）执行 **幂等的 CNAME upsert**：
    - 精确查询 `RR=<slug>-demo` 的 CNAME 记录；
    - 不存在 → `AddDomainRecord`；目标值变了 → `UpdateDomainRecord`；一致 → 不重复添加；
    - 记录 ID、目标、状态、最后错误保存在 SQLite `publications` 表（`project_id` 唯一，删除项目会级联清理）。
@@ -173,7 +173,8 @@ pnpm build && pnpm start
 | `MORPH_PUBLIC_BASE_DOMAIN` | `ihaveagoodidea.vip` | 生成演示子域名的主域名 |
 | `MORPH_PLATFORM_HOST` | `xingsuo.ihaveagoodidea.vip` | 形所自身访问域名（404 页、默认 CNAME 目标） |
 | `MORPH_PUBLIC_CNAME_TARGET` | 同平台域名 | 项目 CNAME 指向的目标；可换成你的 CDN/Edge 主机 |
-| `MORPH_PUBLIC_SCHEME` | `https` | 展示用协议（本机调试可设 `http`） |
+| `MORPH_PUBLIC_SCHEME` | `https` | 展示用协议；当前服务器按用户要求设为 `http` |
+| `MORPH_PUBLIC_PORT` | 无 | 公开 URL 的端口；当前服务器为 `3000`（URL 会带 `:3000`） |
 | `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` | 无 | 可选环境变量；设置弹窗保存的加密凭证优先。环境变量不建议提交进 Git |
 | `ALIYUN_DNS_ENDPOINT` | `https://alidns.aliyuncs.com/` | 仅用于本地 Mock 测试覆盖 endpoint |
 

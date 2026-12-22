@@ -18,6 +18,15 @@ export function proxy(request: NextRequest) {
   if (host.endsWith(suffix)) {
     const label = host.slice(0, -suffix.length);
     if (label.endsWith("-demo") && request.nextUrl.pathname === "/") {
+      // Behind Caddy the public request is HTTPS while Next itself listens on plain HTTP
+      // inside the host. Prefer an explicit internal origin so the rewrite never tries
+      // to speak TLS to its own HTTP listener. Without the env (local/dev) the clone works.
+      const internalOrigin = process.env.MORPH_INTERNAL_ORIGIN;
+      if (internalOrigin) {
+        const dest = new URL("/api/public-site", internalOrigin);
+        dest.searchParams.set("host", host);
+        return NextResponse.rewrite(dest);
+      }
       const url = request.nextUrl.clone();
       url.pathname = "/api/public-site";
       url.searchParams.set("host", host);
