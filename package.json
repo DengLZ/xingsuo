@@ -12,7 +12,8 @@
     "test:engines": "tsx tests/engine-interactions.ts",
     "test:provider": "node tests/run-provider-test.mjs",
     "test:harness": "node tests/harness-smoke.mjs",
-    "test:dns": "tsx tests/aliyun-dns-mock.ts"
+    "test:dns": "tsx tests/aliyun-dns-mock.ts",
+    "build:webpack": "next build --webpack"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

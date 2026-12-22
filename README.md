@@ -211,6 +211,7 @@ pnpm build && pnpm start
 pnpm typecheck      # TypeScript 严格检查
 pnpm test:engines   # 9 类生成应用的语法 + 真实交互 + 刷新持久化（独立本地服务，无需启动站点）
 pnpm build && pnpm start   # 另开终端启动站点后：
+# 在 glibc < 2.28 的老系统（如本项目的 CentOS 7 服务器）上使用：pnpm build:webpack
 pnpm test:e2e       # 从首页到 v4 迭代、历史预览、质量页的 25 项端到端断言
 pnpm test:provider  # 真实 Provider 调用链（本地 OpenAI 兼容 Mock），结束后恢复原 AI 引擎
 pnpm test:harness   # 共用 Harness AI 桥接冒烟：切换→健康检查→让共享模型回复（需 Harness 正在运行）
@@ -290,6 +291,8 @@ data/                              SQLite 数据库、密钥文件（gitignore�
 ```
 
 核心数据表：`projects`、`questions`、`features`、`revisions`、`work_items`、`jobs`、`messages`、`app_states`、`events`、`settings`、`publications`。迁移在 [src/lib/db.ts](src/lib/db.ts) 启动时自动执行。
+
+生产部署的服务器布局、systemd/Caddy、域名与安全组排查见 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
 ## 9. 部署到公网（给出 Demo 链接）
 
