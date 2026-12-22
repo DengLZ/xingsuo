@@ -4,6 +4,7 @@
 
 - **本地试玩地址**：<http://localhost:3000>（按下方步骤启动后访问）
 - **设计文档**：[docs/DESIGN.md](docs/DESIGN.md)（实现思路与关键取舍、当前完成度、后续扩展优先级）
+- **笔试说明**：[docs/APPLICATION-BRIEF.md](docs/APPLICATION-BRIEF.md)（可直接粘贴的实现思路与当前完成程度）
 - **在线 Demo（已部署）**：<http://xingsuo.ihaveagoodidea.vip:3000>；当前该域名 HTTP 请求被阿里云 ICP 备案系统拦截，可暂时使用裸机 IP <http://39.105.171.155:3000/>（详见 [docs/DEPLOY.md](docs/DEPLOY.md)）。公开 GitHub 链接仍待你自行推送。
 - **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎；可通过一个本机 DSH 插件直接**共用 DeepSeek Harness 的 AI 账号与当前默认模型**。
 - **公网在线体验（新增）**：在项目工作台点击「公网发布」可把当前项目发布为随机子域名 `<slug>-demo.ihaveagoodidea.vip`，通过阿里云 DNS API 自动幂等创建 CNAME；线上就是可操作的应用本身，迭代后自动跟随当前版本。填写阿里云 Key、部署并解析 `xingsuo.ihaveagoodidea.vip` 即可开通；本次部署已把端口设为 3000/HTTP（域名因未 ICP 备案目前被阿里云拦截，见部署文档）。
@@ -228,7 +229,7 @@ pnpm test:dns       # 阿里云 DNS RPC 签名 / CNAME 创建、幂等与更新�
 - `tests/e2e.mjs` 通过浏览器真实鼠标坐标操作缩放后的预览 iframe，覆盖：新建需求→澄清→方案→AI 调整→确认→构建→应用内新建真实任务→刷新持久化→就地编辑→两处批注→迭代→工作台新增功能→发布 v4→验证功能真实解锁→版本历史→历史只读预览→回到当前版本→质量页；结束后自动删除测试项目。
 - `pnpm test:engines` 当前最新执行结果：**9/9 应用通过，全部检查项通过**（任务、CRM、库存、预约、记账、习惯、点单、阅读、笔记）。
 - `pnpm test:e2e` 最新执行结果：**27/27 断言通过**，无页面级运行时错误。
-- `pnpm test:e2e` 已覆盖新的需求/原型分工：需求页 7 项功能需求与 5 项首版（含专家评审自动生成）→ 原型页 AI 视觉调整 → 需求页联动检查 → 构建 → 交付预览全流程。另用临时数据库验证了交付后修改需求/设计 → 重新生成 v3 → 可下载版本与归档功能真实生效。
+- `pnpm test:e2e` 已覆盖新的需求/原型分工：需求页 7 项功能需求与 5 项首版（含专家评审自动生成）→ 原型页 AI 视觉调整 → 需求页联动检查 → 构建 → 交付预览全流程。另用临时数据库验证了交付后修改需求/设计 → 重新生成新版本 → 新样式与归档功能真实生效，旧版本保留。
 - 引导式微调已实测：快捷模板一键填入；真实 Harness 在 0.6 秒内把「这里不好看，感觉太挤了」整理为包含具体标题、选择器与保持其他不变约束的可执行需求；`refine_request` 在演示引擎下也有确定性回退。
 - `pnpm test:provider` 最新执行结果：真实 Provider 流程通过（发现→沟通→方案→调整→构建→数据水合→就地编辑→模型改版），结束后自动恢复原 AI 引擎并删除测试项目。
 - `pnpm test:harness` 最新执行结果：通过本机回环桥接到 `deepseek-account/deepseek-flash` 并得到真实回复；此外已手工/脚本验证真实共享模型完成发现、方案、修订与 72 KB 整站生成（见 3.1）。
