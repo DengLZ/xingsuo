@@ -277,6 +277,25 @@ export interface ProjectSummary extends Project {
   qaScore: number | null;
 }
 
+export type PublicationStatus = "pending" | "active" | "error";
+
+export interface Publication {
+  projectId: string;
+  slug: string;
+  host: string;
+  status: PublicationStatus;
+  provider: "aliyun";
+  recordId: string | null;
+  target: string | null;
+  lastError: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  /** Computed public URL (https://<host>); present in API responses. */
+  url?: string;
+  /** RR label used in Aliyun DNS (e.g. ab12cd34ef-demo); present in API responses. */
+  rr?: string;
+}
+
 export interface ProjectState {
   project: Project;
   analysis: Analysis | null;
@@ -289,6 +308,7 @@ export interface ProjectState {
   events: ProjectEvent[];
   activeJob: Job | null;
   appDataUpdatedAt: string | null;
+  publication: Publication | null;
 }
 
 export interface InlineEditOp {

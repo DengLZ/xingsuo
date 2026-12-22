@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDashed, CloudCheck, CloudOff,
-  CloudUpload, Code2, Copy, Crosshair, Download, FileCode2, History, Info, LoaderCircle, MessageSquarePlus, Monitor,
-  MousePointer2, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, TriangleAlert,
+  CloudUpload, Code2, Copy, Crosshair, Download, ExternalLink, FileCode2, Globe2, History, Info, LoaderCircle, MessageSquarePlus, Monitor,
+  MousePointer2, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, TriangleAlert,
   Type, X, Zap,
 } from "lucide-react";
 import { useToast } from "@/components/providers";
 import { api } from "@/lib/client";
 import type { InlineEditOp, ProjectState, QAReport, Revision, RuntimeTarget, SettingsInfo, WorkItem, WorkItemType } from "@/lib/types";
 import { formatTime, timeAgo, truncate } from "@/lib/utils";
+import { PublishDialog } from "@/components/PublishDialog";
 
 type Act = (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type Device = "desktop" | "tablet" | "mobile";
@@ -81,6 +82,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
   const modeRef = useRef<Mode>("browse");
   const [sideTab, setSideTab] = useState<SideTab>("feedback");
   const [reloadKey, setReloadKey] = useState(0);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [draftTarget, setDraftTarget] = useState<RuntimeTarget | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draftType, setDraftType] = useState<WorkItemType>("change");
@@ -666,6 +668,14 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                 return <button key={d} type="button" className={device === d ? "active" : ""} onClick={() => setDevice(d)} title={`${D.label} · ${D.width}px`} aria-label={`${D.label}预览`}><Icon size={15} /></button>;
               })}
             </div>
+            {state.publication?.status === "active" ? (
+              <div className="online-access-group">
+                <a className="online-access-btn live" href={state.publication.url || `https://${state.publication.host}`} target="_blank" rel="noopener noreferrer" title={`打开在线体验：${state.publication.host}`}><Globe2 size={14} /> 在线访问 <ExternalLink size={11} /></a>
+                <button type="button" className="online-settings-btn" onClick={() => setPublishOpen(true)} title="公网发布设置 / 更换阿里云解析凭证" aria-label="公网发布设置"><Settings2 size={13} /></button>
+              </div>
+            ) : (
+              <button type="button" className="online-access-btn" onClick={() => setPublishOpen(true)} title="生成公网体验地址，自动配置阿里云 DNS 解析"><Globe2 size={14} /> 在线访问</button>
+            )}
             <div className="toolbar-spacer" />
             <div className={`save-status ${isHistorical ? "saved" : saveStatus}`} title={isHistorical ? "历史版本为只读预览，不会写入项目数据" : "生成应用的数据会实时同步到项目空间"}>
               {isHistorical ? <><History size={14} /> 历史版本 · 只读预览</> : saveStatus === "saving" ? <><CloudUpload size={14} className="animate-pulse" /> 数据同步中…</> : saveStatus === "error" ? <><CloudOff size={14} /> 同步失败</> : saveStatus === "saved" ? <><CloudCheck size={14} /> 数据已保存{savedAt ? ` ${formatTime(savedAt).slice(0, 5)}` : ""}</> : runtimeReady ? <><CloudCheck size={14} /> 应用已就绪 · 变更自动保存</> : <><CloudCheck size={14} /> 正在连接应用…</>}
@@ -960,6 +970,14 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
           )}
         </aside>
       </div>
+      <PublishDialog
+        open={publishOpen}
+        onClose={() => setPublishOpen(false)}
+        projectId={project.id}
+        projectName={project.name}
+        currentVersion={currentRevision.version}
+        onChanged={refresh}
+      />
     </div>
   );
 }

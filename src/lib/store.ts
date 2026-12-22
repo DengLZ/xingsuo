@@ -1,5 +1,6 @@
 import { qAll, qOne, qRun } from "./db";
 import { ensureSeeded } from "./seed";
+import { getPublication, publicUrl } from "./publication";
 import type {
   Analysis,
   Blueprint,
@@ -765,6 +766,7 @@ export function getProjectState(id: string): ProjectState | null {
   if (!row) return null;
   const project = mapProject(row);
   const app = getAppState(id);
+  const publication = getPublication(id);
   return {
     project,
     analysis: parseJson<Analysis | null>(row.analysis, null),
@@ -777,5 +779,6 @@ export function getProjectState(id: string): ProjectState | null {
     events: listEvents(id),
     activeJob: getActiveJob(id),
     appDataUpdatedAt: app.updatedAt,
+    publication: publication ? { ...publication, url: publicUrl(publication.host) } : null,
   };
 }

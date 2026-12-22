@@ -5,6 +5,7 @@
 - **本地试玩地址**：<http://localhost:3000>（按下方步骤启动后访问）
 - **在线 Demo / 公开 GitHub**：仓库中尚未写入公开链接，因为当前环境没有部署平台与 GitHub 凭据。可直接填写链接的位置、部署步骤和验收清单见 [docs/SUBMISSION.md](docs/SUBMISSION.md)。
 - **技术栈**：Next.js 16（App Router / React 19）+ TypeScript + Tailwind CSS 4 + SQLite（Node 内置 `node:sqlite`）+ 原生 HTML/CSS/JS 生成引擎；可通过一个本机 DSH 插件直接**共用 DeepSeek Harness 的 AI 账号与当前默认模型**。
+- **公网在线体验（新增）**：预览工具栏「在线访问」可把当前项目发布为随机子域名 `<slug>-demo.ihaveagoodidea.vip`，通过阿里云 DNS API 自动幂等创建 CNAME；线上就是可操作的应用本身，迭代后自动跟随当前版本。填写阿里云 Key、部署并解析 `xingsuo.ihaveagoodidea.vip` 即可开通。
 
 ![首页](docs/screenshots/dashboard.png)
 
@@ -143,6 +144,41 @@ pnpm build && pnpm start
 - 生成的应用不能访问父页面存储或 Cookie。用户输入的标签/标题等在展示时转义；API 对长度、操作类型与选择器做校验。
 - Demo 无登录，适合本地/内部演示；公网部署建议加访问口令或前置 SSO（见部署说明）。
 
+### 4.9 在线体验：随机演示子域名 + 阿里云 DNS 自动解析（新增）
+
+交付预览工具栏的 **「在线访问」** 按钮就是公网体验入口。未发布时点击会打开「发布到线上」弹窗；发布后它变成绿色外链，并保留旁边的设置按钮，可再次打开弹窗管理凭证 / 检查解析 / 关闭公网访问。
+
+**发布流程**
+
+1. 在弹窗第 2 步填写阿里云 **AccessKey ID / AccessKey Secret**，点击「保存并验证」。服务端会先用只读的 `DescribeDomainRecords` 验证 Key 对该域名的权限，通过后才把 Secret 加密保存（复用与 AI Key 相同的 AES-256-GCM）；接口只返回掩码。需要 RAM 用户具备 `AliyunDNSFullAccess` 权限。
+2. 点「生成随机地址并发布」。形所为项目生成 10 位随机字符串 `slug`，地址为 `https://<slug>-demo.ihaveagoodidea.vip/`，然后向阿里云 DNS（`alidns.aliyuncs.com`，2015-01-09 RPC，HMAC-SHA1 签名）执行 **幂等的 CNAME upsert**：
+   - 精确查询 `RR=<slug>-demo` 的 CNAME 记录；
+   - 不存在 → `AddDomainRecord`；目标值变了 → `UpdateDomainRecord`；一致 → 不重复添加；
+   - 记录 ID、目标、状态、最后错误保存在 SQLite `publications` 表（`project_id` 唯一，删除项目会级联清理）。
+3. DNS 记录写入后即显示在线地址；DNS 生效通常需几分钟，可点「检查解析」通过 Node DNS 查询确认。记录为 `CNAME <slug>-demo → xingsuo.ihaveagoodidea.vip`。
+4. **发布后始终自动跟随项目当前版本**：迭代交付 v3 后，线上地址直接是 v3，无需重新发布；旧版本仍可在工作台回退。
+5. 「关闭公网访问」会调用 `DeleteDomainRecord` 删除解析并移除发布记录；未发布或已关闭的地址访问会得到 404 引导页。
+
+**访问路由与数据**
+
+- `src/proxy.ts`（Next.js 16 的 Proxy，原 middleware）只匹配根路径：当 Host 属于 `<...>-demo.ihaveagoodidea.vip` 时，重写到 `/api/public-site`；`xingsuo.ihaveagoodidea.vip` 正常进入形所工作台，两个 Host 共用一个 Next 服务。
+- 公共页面直接返回当前 revision 的完整 HTML，并用 `injectPreviewRuntime` 在顶层水合项目的最近数据快照；访客本地 `localStorage` 的修改保存在**访客自己的浏览器**，不会写回项目数据，也不会互相影响。这是“在线试玩”的取舍；需要多人共享数据的线上产品应生成真实后端（见路线）。
+- 未发布 / 已关闭 / 版本不存在返回统一中文 404 页面；公共页面带 `noindex, nofollow, noarchive`、`no-store`、`nosniff`、`no-referrer` 响应头。随机 slug 有 40 位不确定性，但不是身份认证——不要把敏感数据放进要发布的生成应用。
+- 平台域名（`xingsuo.ihaveagoodidea.vip`）需要你先在阿里云解析到形所部署的服务器；**本机 localhost 无法被公网访问**。本机验收可用 `curl -H "Host: <slug>-demo.ihaveagoodidea.vip" http://127.0.0.1:3000/` 或 `/api/public-site?host=...` 验证路由（均已通过）。
+
+**配置项**
+
+| 配置 | 默认 | 说明 |
+| --- | --- | --- |
+| `MORPH_PUBLIC_BASE_DOMAIN` | `ihaveagoodidea.vip` | 生成演示子域名的主域名 |
+| `MORPH_PLATFORM_HOST` | `xingsuo.ihaveagoodidea.vip` | 形所自身访问域名（404 页、默认 CNAME 目标） |
+| `MORPH_PUBLIC_CNAME_TARGET` | 同平台域名 | 项目 CNAME 指向的目标；可换成你的 CDN/Edge 主机 |
+| `MORPH_PUBLIC_SCHEME` | `https` | 展示用协议（本机调试可设 `http`） |
+| `ALIYUN_ACCESS_KEY_ID` / `ALIYUN_ACCESS_KEY_SECRET` | 无 | 可选环境变量；设置弹窗保存的加密凭证优先。环境变量不建议提交进 Git |
+| `ALIYUN_DNS_ENDPOINT` | `https://alidns.aliyuncs.com/` | 仅用于本地 Mock 测试覆盖 endpoint |
+
+> **当前验证状态**：已用本地模拟阿里云 RPC 服务端到端验证签名、权限校验、首次 `AddDomainRecord`、幂等重复发布、目标变化 `UpdateDomainRecord`、删除记录以及 Host 重写访问；并用该 Mock 完成了“保存凭证 → 发布 → `Host` 请求返回真实生成应用 → 关闭公网访问”的 API 测试。由于当前环境还没有你的阿里云 AccessKey，且 `xingsuo.ihaveagoodidea.vip` 尚无可解析的 A 记录，**真实公网打开需要先部署并填入 Key**；截图见 [发布弹窗](docs/screenshots/publish-dialog.png)。
+
 ## 5. 界面速览
 
 | 需求洞察：任务拆解、必要条件、澄清与进度 | 原型方案：高保真线框 + 可编辑功能清单 + 确认 |
@@ -178,6 +214,7 @@ pnpm build && pnpm start   # 另开终端启动站点后：
 pnpm test:e2e       # 从首页到 v4 迭代、历史预览、质量页的 25 项端到端断言
 pnpm test:provider  # 真实 Provider 调用链（本地 OpenAI 兼容 Mock），结束后恢复原 AI 引擎
 pnpm test:harness   # 共用 Harness AI 桥接冒烟：切换→健康检查→让共享模型回复（需 Harness 正在运行）
+pnpm test:dns       # 阿里云 DNS RPC 签名 / CNAME 创建、幂等与更新的本地 Mock 测试（无需联网或真实 Key）
 ```
 
 - `tests/e2e.mjs` 通过浏览器真实鼠标坐标操作缩放后的预览 iframe，覆盖：新建需求→澄清→方案→AI 调整→确认→构建→应用内新建真实任务→刷新持久化→就地编辑→两处批注→迭代→工作台新增功能→发布 v4→验证功能真实解锁→版本历史→历史只读预览→回到当前版本→质量页；结束后自动删除测试项目。
@@ -186,6 +223,7 @@ pnpm test:harness   # 共用 Harness AI 桥接冒烟：切换→健康检查→�
 - 引导式微调已实测：快捷模板一键填入；真实 Harness 在 0.6 秒内把「这里不好看，感觉太挤了」整理为包含具体标题、选择器与保持其他不变约束的可执行需求；`refine_request` 在演示引擎下也有确定性回退。
 - `pnpm test:provider` 最新执行结果：真实 Provider 流程通过（发现→沟通→方案→调整→构建→数据水合→就地编辑→模型改版），结束后自动恢复原 AI 引擎并删除测试项目。
 - `pnpm test:harness` 最新执行结果：通过本机回环桥接到 `deepseek-account/deepseek-flash` 并得到真实回复；此外已手工/脚本验证真实共享模型完成发现、方案、修订与 72 KB 整站生成（见 3.1）。
+- `pnpm test:dns`：Aliyun RPC 签名、首次创建、重复发布幂等、目标值变化更新均通过；Mock 集成测试已验证保存凭证、发布、Host 路由访问和关闭公网访问（真实阿里云账号和公网 DNS 待填 Key & 部署后验证）。
 - 回归修复：`features.id` 是全局主键，之前同一领域的两个项目（如示例「半页书房」与自建阅读项目）会生成相同 ID 触发 `UNIQUE constraint failed`。现在 `makeFeatures` 始终分配唯一 ID，`replaceFeatures` 写入前也会检测/重建冲突 ID（`src/lib/ai/archetypes.ts`、`src/lib/store.ts`）。
 
 > 说明：`playwright-core` 默认使用本机 Google Chrome（macOS 路径）；其他环境请设置 `CHROME_PATH`。
@@ -205,8 +243,12 @@ src/
       revisions/[id]/              版本元数据 / 下载完整 HTML
       jobs/[id]/                   构建任务进度与日志
       settings/                    AI 引擎设置（加密保存、测试连接）
+      publications/                公网发布：保存/验证阿里云凭证、发布、检查解析、关闭公网访问
+      public-site/                 按 Host 返回已发布项目的在线体验页面
+  proxy.ts                       Next 16 Proxy：<随机字符串>-demo.<域名> 的 Host 路由到公共页面
   components/
     SettingsDialog.tsx              AI 引擎切换与透明说明
+    PublishDialog.tsx              在线体验地址、阿里云 DNS 凭证配置、解析检查与下线
     project/
       ProjectWorkspace.tsx          工作区编排、任务轮询、视图切换
       ProjectRail.tsx               阶段导航与项目信息
@@ -222,6 +264,8 @@ src/
     runtime.ts                      预览运行时桥（存储兼容/选点/编辑/引脚/自检）
     qa.ts                           静态自检与运行时报告合并
     seed.ts                         首次启动示例项目
+    publication.ts                  随机子域名、publications 存储与 URL 规则
+    aliyun-dns.ts                   阿里云 DNS RPC 签名、幂等 CNAME upsert、DNS 生效检查
     ai/
       config.ts / providers.ts      AI 引擎配置、BYOK 加密与模型调用
       harness.ts                    共享 Harness AI 的本机桥接客户端
@@ -236,6 +280,8 @@ tests/
   mock-ai-server.mjs               本地 OpenAI 兼容 Mock
   real-provider-flow.mjs / run-provider-test.mjs
   harness-smoke.mjs                共用 Harness AI 连接冒烟
+  aliyun-dns-mock.ts               阿里云 DNS 签名与 CNAME 更新 Mock 测试
+  mock-aliyun-dns.mjs              集成测试用本地阿里云 DNS RPC Mock
 harness-bridge/                    DSH Host-only 插件：本机共享桥（index.js、cordis.patch.yml、图标/元数据/说明）
 docs/
   SUBMISSION.md                    笔试文档可填写内容、演示脚本与交付说明
@@ -243,7 +289,7 @@ docs/
 data/                              SQLite 数据库、密钥文件（gitignore）
 ```
 
-核心数据表：`projects`、`questions`、`features`、`revisions`、`work_items`、`jobs`、`messages`、`app_states`、`events`、`settings`。迁移在 [src/lib/db.ts](src/lib/db.ts) 启动时自动执行。
+核心数据表：`projects`、`questions`、`features`、`revisions`、`work_items`、`jobs`、`messages`、`app_states`、`events`、`settings`、`publications`。迁移在 [src/lib/db.ts](src/lib/db.ts) 启动时自动执行。
 
 ## 9. 部署到公网（给出 Demo 链接）
 
@@ -261,7 +307,9 @@ PORT=3000 DATABASE_PATH=/data/morph.db APP_SECRET=<随机长字符串> pnpm star
 1. 必须挂载 `/data` 持久卷，设置 `DATABASE_PATH=/data/morph.db` 与固定的 `APP_SECRET`（否则容器重建后项目、加密密钥与生成应用数据都会丢失/无法解密）。
 2. 暴露 3000 端口并配置 HTTPS 反向代理；设置 `PORT`。
 3. 公网 Demo 建议在前置网关加 HTTP Basic Auth 或访问令牌（当前应用按题目要求无注册/登录）；若需接入真实模型，建议用环境变量而非把 API Key 存在共享实例里。`harness-bridge/` 只适用于能访问你本机 DSH 的场景（在线部署容器通常不可用），公网请用 BYOK 或演示引擎。
-4. 部署完成后把 URL 与仓库地址填入 [docs/SUBMISSION.md](docs/SUBMISSION.md) 的对应位置。
+4. 把 `xingsuo.ihaveagoodidea.vip` 的 A / AAAA 记录解析到这台服务器（或你在前面的 CDN）；确保 http:// 与 https:// 的 Host 都能到达 Next 服务，并在反向代理中保留原始 `Host`（`proxy_set_header Host $host;`）——公共演示子域名的路由依赖 Host。
+5. 打开任一项目的「在线访问」→「发布到线上」，填入阿里云 AccessKey 并「保存并验证」→「生成随机地址并发布」。若使用 HTTPS，请为 `*.ihaveagoodidea.vip` 配置泛域名证书（或由 Cloudflare/Railway 等托管自动证书）。
+6. 部署完成后把 URL 与仓库地址填入 [docs/SUBMISSION.md](docs/SUBMISSION.md) 的对应位置。
 
 ## 10. 已知局限与下一步
 

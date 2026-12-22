@@ -11,7 +11,8 @@
     "test:e2e": "node tests/e2e.mjs",
     "test:engines": "tsx tests/engine-interactions.ts",
     "test:provider": "node tests/run-provider-test.mjs",
-    "test:harness": "node tests/harness-smoke.mjs"
+    "test:harness": "node tests/harness-smoke.mjs",
+    "test:dns": "tsx tests/aliyun-dns-mock.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

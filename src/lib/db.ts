@@ -139,12 +139,26 @@ function migrate(db: DatabaseSync): void {
       value TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS publications (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL UNIQUE,
+      host TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      provider TEXT NOT NULL DEFAULT 'aliyun',
+      record_id TEXT,
+      target TEXT,
+      last_error TEXT,
+      published_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_questions_project ON questions(project_id, sort);
     CREATE INDEX IF NOT EXISTS idx_features_project ON features(project_id, sort);
     CREATE INDEX IF NOT EXISTS idx_revisions_project ON revisions(project_id, version);
     CREATE INDEX IF NOT EXISTS idx_work_items_project ON work_items(project_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id, status);
     CREATE INDEX IF NOT EXISTS idx_events_project ON events(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_publications_host ON publications(host);
   `);
 }
 
