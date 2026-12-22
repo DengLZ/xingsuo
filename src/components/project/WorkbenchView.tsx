@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Activity, ArrowRight, Ban, Bug, Check, CheckCircle2, ChevronRight, CircleAlert, CircleDashed, Clock3, Download,
-  Edit3, Eye, FileCode2, History, Layers, ListChecks, LoaderCircle, Plus, RotateCcw, ShieldCheck, Sparkles, Trash2,
+  Edit3, Eye, FileCode2, Globe2, History, Layers, ListChecks, LoaderCircle, Plus, RotateCcw, ShieldCheck, Sparkles, Trash2,
   TriangleAlert, Wrench, X, Zap,
 } from "lucide-react";
 import { useToast } from "@/components/providers";
@@ -22,6 +22,7 @@ interface Props {
   onStartIteration: (itemIds: string[]) => Promise<void>;
   onOpenRevision: (revisionId: string) => void;
   onOpenCurrent: () => void;
+  onOpenPublish: () => void;
   busy: boolean;
 }
 
@@ -51,7 +52,7 @@ function EventGlyph({ type }: { type: string }) {
   return <span className={`w-7 h-7 rounded-[9px] grid place-items-center flex-none ${cls}`}><Icon size={14} /></span>;
 }
 
-export function WorkbenchView({ state, act, refresh, settings, onStartIteration, onOpenRevision, onOpenCurrent, busy }: Props) {
+export function WorkbenchView({ state, act, refresh, settings, onStartIteration, onOpenRevision, onOpenCurrent, onOpenPublish, busy }: Props) {
   const { toast } = useToast();
   const { project, items, revisions, events, features } = state;
   const [tab, setTab] = useState<Tab>("items");
@@ -229,7 +230,10 @@ export function WorkbenchView({ state, act, refresh, settings, onStartIteration,
           <p>需求变更、缺陷修复和新功能都进入同一个工作项池，按优先级统一排进迭代。每次迭代都会生成不可变的新版本与自检报告：可预览、可对比、可回退，已解决的问题也能重新打开继续追踪。</p>
         </div>
         <div className="pw-head-side hidden xl:flex">
-          <button type="button" className="ui-btn ui-btn-dark" onClick={() => openEditor(null)}><Plus size={16} /> 新建工作项</button>
+          <div className="flex items-center gap-2">
+            <button type="button" className="ui-btn ui-btn-outline" onClick={onOpenPublish} title="管理公网体验地址、阿里云 DNS 解析与发布状态"><Globe2 size={15} /> 公网发布</button>
+            <button type="button" className="ui-btn ui-btn-dark" onClick={() => openEditor(null)}><Plus size={16} /> 新建工作项</button>
+          </div>
         </div>
       </header>
 

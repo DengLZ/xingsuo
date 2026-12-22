@@ -6,6 +6,7 @@ import { ArrowLeft, LoaderCircle, RefreshCw, SearchX, Sparkles } from "lucide-re
 import { useToast } from "@/components/providers";
 import { BrandMark } from "@/components/Logo";
 import { SettingsDialog } from "@/components/SettingsDialog";
+import { PublishDialog } from "@/components/PublishDialog";
 import { api } from "@/lib/client";
 import type { Job, ProjectState, SettingsInfo } from "@/lib/types";
 import { BlueprintView } from "./BlueprintView";
@@ -29,6 +30,7 @@ export function ProjectWorkspace({ projectId }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [requestedRevisionId, setRequestedRevisionId] = useState<string | null>(null);
   const returnViewRef = useRef<"showcase" | "workbench">("showcase");
@@ -303,11 +305,22 @@ export function ProjectWorkspace({ projectId }: Props) {
               setRequestedRevisionId(null);
               setView("showcase");
             }}
+            onOpenPublish={() => setPublishOpen(true)}
             busy={actionBusy}
           />
         )}
       </main>
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={(info) => { setSettings(info); toast(info.provider === "demo" ? "已切换到演示引擎" : `AI 引擎已切换为 ${info.model}`, "success"); }} />
+      {state.project.currentRevisionId && (
+        <PublishDialog
+          open={publishOpen}
+          onClose={() => setPublishOpen(false)}
+          projectId={state.project.id}
+          projectName={state.project.name}
+          currentVersion={state.revisions.find((r) => r.id === state.project.currentRevisionId)?.version ?? 1}
+          onChanged={refresh}
+        />
+      )}
     </div>
   );
 }

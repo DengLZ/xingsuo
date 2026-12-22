@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleDashed, CloudCheck, CloudOff,
-  CloudUpload, Code2, Copy, Crosshair, Download, ExternalLink, FileCode2, Globe2, History, Info, LoaderCircle, MessageSquarePlus, Monitor,
-  MousePointer2, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, TriangleAlert,
+  CloudUpload, Code2, Copy, Crosshair, Download, FileCode2, History, Info, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Monitor,
+  Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Smartphone, Sparkles, Tablet, Trash2, TriangleAlert,
   Type, X, Zap,
 } from "lucide-react";
 import { useToast } from "@/components/providers";
 import { api } from "@/lib/client";
 import type { InlineEditOp, ProjectState, QAReport, Revision, RuntimeTarget, SettingsInfo, WorkItem, WorkItemType } from "@/lib/types";
 import { formatTime, timeAgo, truncate } from "@/lib/utils";
-import { PublishDialog } from "@/components/PublishDialog";
 
 type Act = (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type Device = "desktop" | "tablet" | "mobile";
@@ -82,7 +81,9 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
   const modeRef = useRef<Mode>("browse");
   const [sideTab, setSideTab] = useState<SideTab>("feedback");
   const [reloadKey, setReloadKey] = useState(0);
-  const [publishOpen, setPublishOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsPanelOpen, setFsPanelOpen] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
   const [draftTarget, setDraftTarget] = useState<RuntimeTarget | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draftType, setDraftType] = useState<WorkItemType>("change");
@@ -129,9 +130,11 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewRevision?.id, sideTab]);
-  const logicalW = DEVICES[device].width;
-  const scale = device === "desktop" ? Math.min(1, vp.w / logicalW) : Math.min(1, vp.w / logicalW);
-  const logicalH = Math.max(420, Math.round(vp.h / Math.max(0.2, scale)));
+  // In fullscreen the desktop canvas grows to fill the screen instead of staying at 1280px.
+  const fillScreen = isFullscreen && device === "desktop";
+  const logicalW = fillScreen ? Math.max(1280, vp.w) : DEVICES[device].width;
+  const scale = fillScreen ? 1 : Math.min(1, vp.w / logicalW);
+  const logicalH = fillScreen ? Math.max(420, vp.h) : Math.max(420, Math.round(vp.h / Math.max(0.2, scale)));
   const frameWidth = Math.round(logicalW * scale);
 
   const openItems = useMemo(() => items.filter((i) => i.status === "open" || i.status === "in_progress").sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), [items]);
@@ -171,6 +174,25 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+
+  // Fullscreen preview: native Fullscreen API when available, with a fixed viewport
+  // overlay fallback via the is-fullscreen class. Both keep the same iframe alive.
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+        setFsPanelOpen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [isFullscreen]);
 
   const postToFrame = useCallback((msg: Record<string, unknown>) => {
     try {
@@ -276,6 +298,8 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
         setDraftText("");
         setSideTab("feedback");
         setFocusedItemId(null);
+        setFsPanelOpen(true);
+        window.setTimeout(() => document.querySelector(".composer-box")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 140);
         return;
       }
       if (type === "pins:update") {
@@ -388,6 +412,32 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
     modeRef.current = next;
     setModeState(next);
     postToFrame({ type: "mode", mode: next });
+  };
+
+  const enterFullscreen = async () => {
+    if (mode === "edit" && pendingEdits.length > 0) {
+      toast("还有未保存的文字修改：请先「保存为新版本」或「放弃修改」，再进入全屏。", "info");
+      return;
+    }
+    if (mode !== "browse" && !isHistorical) changeMode("browse");
+    setIsFullscreen(true);
+    setFsPanelOpen(false);
+    try {
+      const el = gridRef.current;
+      if (el?.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen();
+    } catch {
+      /* Native fullscreen unavailable: the fixed overlay below still covers the viewport. */
+    }
+  };
+
+  const exitFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      /* ignore */
+    }
+    setIsFullscreen(false);
+    setFsPanelOpen(false);
   };
 
   const reloadPreview = () => {
@@ -636,7 +686,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
         <div className="pw-head-main">
           <div className="ui-kicker"><span className="ui-kicker-dot" /> 04 / 交付与预览 · SHOWCASE</div>
           <h1>做出来了，<em className="font-display italic">用起来看看。</em></h1>
-          <p>交付不是终点：在预览里点选元素写批注、切换「编辑文字」直接改，或手动新增开发需求；在右侧勾选意见后点「开始开发迭代」，AI 会修改代码并交付下一版，旧版本永久保留。</p>
+          <p>交付不是终点：在预览里点选元素写批注、切换「文字调整」直接改，或手动新增开发需求；在右侧勾选意见后点「开始开发迭代」，AI 会修改代码并交付下一版，旧版本永久保留。</p>
         </div>
         <div className="pw-head-side hidden xl:flex">
           <div className="pw-head-stat"><span>当前版本</span><strong>v{currentRevision.version}</strong></div>
@@ -647,19 +697,19 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
       {isHistorical && (
         <div className="history-banner">
           <span className="w-8 h-8 rounded-xl bg-[var(--amber-soft)] text-[var(--amber)] grid place-items-center flex-none"><History size={16} /></span>
-          <div className="flex-1 min-w-0"><strong>正在查看历史版本 v{viewRevision.version} · {viewRevision.label}</strong><p>当前生效版本为 v{currentRevision.version}（{currentRevision.label}）。历史版本为只读预览，不能直接批注或编辑文字。</p></div>
+          <div className="flex-1 min-w-0"><strong>正在查看历史版本 v{viewRevision.version} · {viewRevision.label}</strong><p>当前生效版本为 v{currentRevision.version}（{currentRevision.label}）。历史版本为只读预览，不能直接批注或调整文字。</p></div>
           <button type="button" className="ui-btn ui-btn-dark ui-btn-sm flex-none" onClick={() => { onClearRequestedRevision(); }}><RotateCcw size={14} /> 回到当前版本 v{currentRevision.version}</button>
         </div>
       )}
 
-      <div className="showcase-grid">
+      <div ref={gridRef} className={`showcase-grid ${isFullscreen ? "is-fullscreen" : ""} ${fsPanelOpen ? "fs-panel-open" : ""}`}>
         {/* Preview column */}
         <section className="preview-shell">
           <div className="preview-toolbar">
             <div className="mode-switch" role="group" aria-label="预览交互模式">
-              <button type="button" className={mode === "browse" ? "active" : ""} onClick={() => changeMode("browse")} disabled={isHistorical || editSaving || (mode === "edit" && pendingEdits.length > 0 && false)} title="浏览并操作应用"><MousePointer2 size={14} /> 浏览</button>
+              <button type="button" className={isFullscreen ? "active" : ""} onClick={() => void (isFullscreen ? exitFullscreen() : enterFullscreen())} title={isFullscreen ? "退出全屏，回到工作区（Esc）" : "全屏展示并直接体验生成的应用"}> {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {isFullscreen ? "退出全屏" : "全屏"}</button>
               <button type="button" className={mode === "inspect" ? "active inspect" : ""} onClick={() => changeMode("inspect")} disabled={isHistorical || editSaving || (mode === "edit" && pendingEdits.length > 0)} title="点击页面元素添加批注"><MessageSquarePlus size={14} /> 批注</button>
-              <button type="button" className={mode === "edit" ? "active edit" : ""} onClick={() => changeMode("edit")} disabled={isHistorical || editSaving} title="点击页面文字直接编辑"><Type size={14} /> 编辑文字</button>
+              <button type="button" className={mode === "edit" ? "active edit" : ""} onClick={() => changeMode("edit")} disabled={isHistorical || editSaving} title="点击页面文字直接调整"><Type size={14} /> 文字调整</button>
             </div>
             <div className="device-switch" role="group" aria-label="预览设备尺寸">
               {(Object.keys(DEVICES) as Device[]).map((d) => {
@@ -668,13 +718,8 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                 return <button key={d} type="button" className={device === d ? "active" : ""} onClick={() => setDevice(d)} title={`${D.label} · ${D.width}px`} aria-label={`${D.label}预览`}><Icon size={15} /></button>;
               })}
             </div>
-            {state.publication?.status === "active" ? (
-              <div className="online-access-group">
-                <a className="online-access-btn live" href={state.publication.url || `https://${state.publication.host}`} target="_blank" rel="noopener noreferrer" title={`打开在线体验：${state.publication.host}`}><Globe2 size={14} /> 在线访问 <ExternalLink size={11} /></a>
-                <button type="button" className="online-settings-btn" onClick={() => setPublishOpen(true)} title="公网发布设置 / 更换阿里云解析凭证" aria-label="公网发布设置"><Settings2 size={13} /></button>
-              </div>
-            ) : (
-              <button type="button" className="online-access-btn" onClick={() => setPublishOpen(true)} title="生成公网体验地址，自动配置阿里云 DNS 解析"><Globe2 size={14} /> 在线访问</button>
+            {isFullscreen && !isHistorical && (
+              <button type="button" className={`fs-panel-toggle ${fsPanelOpen ? "active" : ""}`} onClick={() => setFsPanelOpen((v) => !v)} title="展开或收起批注、修改清单与开始迭代按钮" aria-expanded={fsPanelOpen}><MessageSquarePlus size={14} /> 修改面板{openItems.length > 0 && <span>{openItems.length}</span>}</button>
             )}
             <div className="toolbar-spacer" />
             <div className={`save-status ${isHistorical ? "saved" : saveStatus}`} title={isHistorical ? "历史版本为只读预览，不会写入项目数据" : "生成应用的数据会实时同步到项目空间"}>
@@ -745,6 +790,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
             <button type="button" role="tab" aria-selected={sideTab === "feedback"} className={sideTab === "feedback" ? "active" : ""} onClick={() => setSideTab("feedback")}><MessageSquarePlus size={14} /> 批注与修改 {openItems.length > 0 && <span className="tab-count">{openItems.length}</span>}</button>
             <button type="button" role="tab" aria-selected={sideTab === "qa"} className={sideTab === "qa" ? "active" : ""} onClick={() => setSideTab("qa")}><ShieldCheck size={14} /> 自检报告</button>
             <button type="button" role="tab" aria-selected={sideTab === "code"} className={sideTab === "code" ? "active" : ""} onClick={() => setSideTab("code")}><Code2 size={14} /> 源代码</button>
+            {isFullscreen && <button type="button" className="fs-panel-close" onClick={() => setFsPanelOpen(false)} aria-label="收起修改面板" title="收起修改面板"><X size={15} /></button>}
           </div>
 
           {sideTab === "feedback" && (
@@ -842,7 +888,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                   <div className="side-empty">
                     <div className="side-empty-icon"><MessageSquarePlus size={24} /></div>
                     <h3>下一步：继续开发，交付 v{nextVersion}</h3>
-                    <p>{isHistorical ? "历史版本只读；回到当前版本后即可批注或直接编辑。" : "① 点上方「批注」在预览里点选要改的元素，或「编辑文字」直接改文案；② 在右侧勾选意见；③ 点右下角「开始开发迭代」，AI 会修改代码并生成新版本。也可以直接写下一条新功能或缺陷。"}</p>
+                    <p>{isHistorical ? "历史版本只读；回到当前版本后即可批注或直接编辑。" : "① 点上方「批注」在预览里点选要改的元素，或「文字调整」直接改文案；② 在右侧勾选意见；③ 点右下角「开始开发迭代」，AI 会修改代码并生成新版本。也可以直接写下一条新功能或缺陷。"}</p>
                     {!isHistorical && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => { setDraftTarget(null); setDraftType("feature"); setDraftSeverity("medium"); setDraftText(""); setComposerOpen(true); }}><Plus size={14} /> 手动新增开发需求</button>}
                   </div>
                 ) : (
@@ -970,14 +1016,6 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
           )}
         </aside>
       </div>
-      <PublishDialog
-        open={publishOpen}
-        onClose={() => setPublishOpen(false)}
-        projectId={project.id}
-        projectName={project.name}
-        currentVersion={currentRevision.version}
-        onChanged={refresh}
-      />
     </div>
   );
 }

@@ -116,7 +116,7 @@ try {
   check("应用数据经桥接持久化并在刷新后恢复", (await frame.locator(".task-card", { hasText: "完成笔试项目最终验收" }).count()) === 1);
 
   console.log("▶ 04 展示页就地编辑与批注迭代");
-  await page.locator(".mode-switch button", { hasText: "编辑文字" }).click();
+  await page.locator(".mode-switch button", { hasText: "文字调整" }).click();
   await page.waitForTimeout(300);
   await clickFrame(".page-head h1");
   await page.keyboard.press("Meta+A");

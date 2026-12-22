@@ -5468,3 +5468,109 @@
 .online-settings-btn:hover {
   background: #f1faf5;
 }
+
+/* Fullscreen preview: same iframe, same runtime, floating modification panel */
+.showcase-grid.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10000;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0 !important;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0;
+  background: #12110f;
+}
+.showcase-grid.is-fullscreen .preview-shell {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--cream);
+}
+.showcase-grid.is-fullscreen .browser-chrome,
+.showcase-grid.is-fullscreen .preview-foot {
+  display: none;
+}
+.showcase-grid.is-fullscreen .preview-toolbar {
+  padding: 10px 14px;
+}
+.showcase-grid.is-fullscreen .side-panel {
+  display: none;
+}
+.showcase-grid.is-fullscreen.fs-panel-open .side-panel {
+  display: flex;
+  position: absolute;
+  top: 64px;
+  right: 14px;
+  bottom: 14px;
+  width: min(398px, calc(100vw - 28px));
+  max-height: none;
+  min-height: 0;
+  z-index: 120;
+  border-radius: 18px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.46);
+}
+.fs-panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 90, 43, 0.28);
+  background: var(--accent-faint);
+  color: var(--accent-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fs-panel-toggle:hover,
+.fs-panel-toggle.active {
+  border-color: var(--accent);
+  background: #fff;
+}
+.fs-panel-toggle > span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  padding: 0 4px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-code);
+  font-size: 9px;
+}
+.side-tabs .fs-panel-close {
+  flex: 0 0 31px !important;
+  width: 31px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.side-tabs .fs-panel-close:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .showcase-grid.is-fullscreen .preview-toolbar {
+    padding: 8px 9px;
+    gap: 6px;
+  }
+  .showcase-grid.is-fullscreen.fs-panel-open .side-panel {
+    top: 104px;
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+    border-radius: 15px;
+  }
+  .fs-panel-toggle {
+    padding: 0 7px;
+  }
+}

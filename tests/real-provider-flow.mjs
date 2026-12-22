@@ -59,7 +59,7 @@ await page.waitForTimeout(1600);
 frame = page.frames().find((f) => f.url().includes("/preview"));
 console.log("after reload notes:", await frame.locator(".note").count(), "| new persisted:", await frame.locator(".note", { hasText: "真实模型生成的第一个便签" }).count());
 // inline edit
-await page.locator(".mode-switch button", { hasText: "编辑文字" }).click(); await page.waitForTimeout(300);
+await page.locator(".mode-switch button", { hasText: "文字调整" }).click(); await page.waitForTimeout(300);
 await clickFrame("h1");
 await page.keyboard.press("Meta+A"); await page.keyboard.insertText("拾光便签 · 我的灵感墙"); await page.waitForTimeout(400);
 await page.locator(".edit-bar .ui-btn-accent").click();
