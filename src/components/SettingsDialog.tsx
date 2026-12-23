@@ -15,9 +15,9 @@ interface Defaults {
 
 const PROVIDERS: Array<{ id: ProviderId; name: string; icon: typeof Sparkles; desc: string }> = [
   { id: "demo", name: "演示引擎", icon: Sparkles, desc: "内置规则化生成，离线可用，零配置体验完整流程" },
-  { id: "harness", name: "Harness AI", icon: Share2, desc: "共用本机 DeepSeek Harness 的账号与当前默认模型，无需另填 Key" },
-  { id: "openai", name: "OpenAI 兼容", icon: PlugZap, desc: "DeepSeek、OpenAI、通义千问等兼容 /chat/completions 的模型" },
-  { id: "anthropic", name: "Anthropic", icon: BrainCircuit, desc: "Claude Messages API，适合长文本与复杂前端生成" },
+  { id: "harness", name: "Harness AI", icon: Share2, desc: "仅本机共享桥：复用 DeepSeek Harness 账号与模型，无 Key 输入" },
+  { id: "openai", name: "OpenAI 兼容", icon: PlugZap, desc: "填写自己的 API Key：DeepSeek、OpenAI、通义千问等 /chat/completions 模型" },
+  { id: "anthropic", name: "Anthropic", icon: BrainCircuit, desc: "填写自己的 API Key：Claude Messages API，适合长文本与复杂前端生成" },
 ];
 
 const OPENAI_PRESETS = [
@@ -177,6 +177,16 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
                         ? (info.bridgeDetail || "Harness AI 桥接当前不可用。请确认 Harness 正在运行并启用共享桥插件。")
                         : "共用的 Harness 模型当前可达；需求洞察、方案、生成与改版都会走这条链路。"
                       : "点「测试连接」可确认本机共享桥是否可达。"}
+                  </div>
+                  <div className="settings-note">
+                    <KeyRound size={15} />
+                    <div>
+                      <strong className="text-ink font-semibold">想输入自己的 API Key？</strong> Harness 模式通过本机共享桥复用 Harness 账号，因此这里没有、也不需要 Key 输入框。如果当前是服务器环境（没有本机 Harness），请改用下面自带 Key 的引擎；Key 会加密保存在服务端。
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => chooseProvider("openai")}><KeyRound size={13} /> 用 API Key：OpenAI 兼容</button>
+                        <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => chooseProvider("anthropic")}><KeyRound size={13} /> 用 API Key：Anthropic</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ) : provider === "demo" ? (
