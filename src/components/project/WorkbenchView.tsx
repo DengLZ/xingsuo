@@ -331,7 +331,7 @@ export function WorkbenchView({ state, act, refresh, settings, onStartIteration,
                           {it.status === "open" && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => openEditor(it)} disabled={currentAction === it.id}><Edit3 size={13} /> 编辑</button>}
                           {it.status === "open" && <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void changeItemStatus(it, "closed")} disabled={currentAction === it.id}><Ban size={13} /> 关闭</button>}
                           {(it.status === "resolved" || it.status === "closed") && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => void changeItemStatus(it, "open")} disabled={currentAction === it.id}>{currentAction === it.id ? <LoaderCircle size={13} className="ui-spinner" /> : <RotateCcw size={13} />} 重新打开</button>}
-                          {it.status === "open" && <button type="button" className="ui-iconbtn !w-8 !h-8 hover:!bg-[var(--red-soft)] hover:!text-[var(--red)]" onClick={() => void deleteItem(it)} disabled={currentAction === it.id} title="删除工作项" aria-label="删除工作项"><Trash2 size={14} /></button>}
+                          {it.status !== "in_progress" && <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm hover:!text-[var(--red)]" onClick={() => void deleteItem(it)} disabled={currentAction === it.id} title="永久删除工作项" aria-label="删除工作项"><Trash2 size={13} /> 删除</button>}
                           {it.status === "in_progress" && <span className="ui-pill ui-pill-amber"><LoaderCircle size={11} className="ui-spinner" /> 正在迭代中…</span>}
                         </div>
                       </div>

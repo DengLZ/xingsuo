@@ -935,6 +935,7 @@ export function ShowcaseView({ state, act, refresh, settings, onStartIteration, 
                           <div key={it.id} className="resolved-item">
                             {it.status === "closed" ? <CircleDashed size={13} /> : <CheckCircle2 size={13} className="text-[var(--green)]" />}
                             <div className="min-w-0 flex-1"><strong>{it.title}</strong><span>{it.status === "closed" ? "已关闭 · 不进入迭代" : `已在 v${state.revisions.find((r) => r.id === it.revisionId)?.version ?? "?"} 解决`}{it.source === "inline_edit" ? " · 就地编辑" : ""} · {timeAgo(it.updatedAt)}</span></div>
+                            {!isHistorical && <button type="button" className="ui-iconbtn !w-7 !h-7 flex-none" onClick={() => void deleteItem(it)} aria-label={`删除工作项：${it.title}`} title="删除工作项"><Trash2 size={13} /></button>}
                           </div>
                         ))}
                         {resolvedItems.length > 20 && <div className="text-[11px] text-muted-2 px-1 py-1">还有 {resolvedItems.length - 20} 条，请在项目工作台查看完整记录。</div>}
